@@ -1,1 +1,0 @@
-ALTER TABLE `game_rounds` ADD `voice_channel_id` text;

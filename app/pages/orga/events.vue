@@ -39,16 +39,8 @@ const editingReg = ref<number | null>(null)
 const announcing = ref<number | null>(null)
 async function announced(r: { threadUrl: string | null }) {
   announcing.value = null
-  info.value = r.threadUrl ? `Angekündigt, der private Thread ist angelegt: ${r.threadUrl}` : 'Angekündigt, ohne Thread.'
+  info.value = r.threadUrl ? `Angekündigt, der Thread ist angelegt: ${r.threadUrl}` : 'Angekündigt, ohne Thread.'
   await refresh()
-}
-/** Ankündigung ist draußen, aber ohne Thread: den Thread nachträglich anlegen */
-function addThread(id: number) {
-  if (!confirm('Jetzt den privaten Thread unter der Ankündigung anlegen? Orga, Kontaktpersonen und alle Zugesagten kommen hinein.')) return
-  run(async () => {
-    const r = await api<{ threadUrl: string }>(`/api/orga/events/${id}/thread`, { method: 'POST' })
-    info.value = `Der private Thread ist angelegt: ${r.threadUrl}`
-  })
 }
 async function saveReg(id: number, body: Record<string, unknown>) {
   if (await patch(id, body)) editingReg.value = null
@@ -107,9 +99,8 @@ async function discord(id: number) {
           </button>
           <a v-if="e.discordEventUrl" class="small" :href="e.discordEventUrl" target="_blank" rel="noopener">In Discord ansehen</a>
           <button v-if="e.isCurrent && !e.announceUrl" class="btn small discord" :disabled="busy" @click="announcing = announcing === e.id ? null : e.id">In Discord ankündigen</button>
-          <button v-else-if="e.isCurrent && !e.threadUrl" class="btn small" :disabled="busy" @click="addThread(e.id)">Privaten Thread anlegen</button>
           <a v-if="e.announceUrl" class="small" :href="e.announceUrl" target="_blank" rel="noopener">Ankündigung</a>
-          <a v-if="e.threadUrl" class="small" :href="e.threadUrl" target="_blank" rel="noopener">Privater Thread</a>
+          <a v-if="e.threadUrl" class="small" :href="e.threadUrl" target="_blank" rel="noopener">Thread</a>
         </div>
       </template>
       <AnnounceForm v-if="announcing === e.id && editing !== e.id" :event-id="e.id" @done="announced" @cancel="announcing = null" />

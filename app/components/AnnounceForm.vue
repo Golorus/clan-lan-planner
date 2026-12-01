@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** Ankündigung in Discord: Kanal wählen, Text anpassen, mit oder ohne privaten Thread absenden; darunter steht „Bin dabei“ */
+/** Ankündigung in Discord: Kanal wählen, Text anpassen, Thread wählen (öffentlich in eigenem Kanal, privat oder keiner); darunter steht „Bin dabei“ */
 const props = defineProps<{ eventId: number }>()
+const { eventRoleName } = useBranding()
 const emit = defineEmits<{ done: [{ messageUrl: string, threadUrl: string | null }], cancel: [] }>()
 
 const { data } = await useFetch('/api/orga/discord/kanaele', { key: 'orga-kanaele' })
@@ -10,20 +11,27 @@ watch(data, (d) => {
   // nur den zuletzt genutzten Kanal vorwählen, sonst bewusst wählen lassen (kein Raten nach Kanalnamen)
   if (d && !channelId.value) channelId.value = d.channelId ?? ''
   if (d && !body.value) body.value = d.body
+  if (d && !threadChannelId.value) threadChannelId.value = d.threadChannelId ?? ''
 }, { immediate: true })
 
-const withThread = ref(true)
-const channelName = computed(() => data.value?.channels.find(c => c.id === channelId.value)?.name ?? '')
+const thread = ref<'oeffentlich' | 'privat' | 'keiner'>(data.value?.threadMode ?? 'oeffentlich')
+const threadChannelId = ref(data.value?.threadChannelId ?? '')
+const nameOf = (id: string) => data.value?.channels.find(c => c.id === id)?.name ?? ''
+const channelName = computed(() => nameOf(channelId.value))
+const threadText = computed(() => thread.value === 'oeffentlich'
+  ? ` und den Thread in #${nameOf(threadChannelId.value) || '?'} anlegen`
+  : thread.value === 'privat' ? ' und den privaten Thread anlegen' : ' (ohne Thread)')
+const ready = computed(() => !!channelId.value && !!body.value.trim() && (thread.value !== 'oeffentlich' || !!threadChannelId.value))
 
 const busy = ref(false)
 const error = ref('')
 async function send() {
   const name = channelName.value || 'den Kanal'
-  if (!confirm(`Jetzt in #${name} ankündigen${body.value.includes('@everyone') ? ' (mit @everyone)' : ''}${withThread.value ? ' und den privaten Thread anlegen' : ' (ohne Thread)'}?`)) return
+  if (!confirm(`Jetzt in #${name} ankündigen${body.value.includes('@everyone') ? ' (mit @everyone)' : ''}${threadText.value}?`)) return
   busy.value = true
   error.value = ''
   try {
-    emit('done', await api(`/api/orga/events/${props.eventId}/ankuendigen`, { method: 'POST', body: { channelId: channelId.value, body: body.value, withThread: withThread.value } }))
+    emit('done', await api(`/api/orga/events/${props.eventId}/ankuendigen`, { method: 'POST', body: { channelId: channelId.value, body: body.value, thread: thread.value, threadChannelId: threadChannelId.value || null } }))
   }
   catch (e) {
     error.value = apiError(e)
@@ -55,19 +63,37 @@ async function send() {
         <textarea v-model="body" maxlength="1800" rows="5" />
       </label>
       <p class="muted small">
-        Platzhalter: {event} {datum} {ort} {frist} {countdown} {link}. Mit „@everyone“ im Text pingt der Bot alle.
+        Platzhalter: {event} {datum} {ort} {frist} {countdown} {link} {thread}. Mit „@everyone“ im Text pingt der Bot alle.
         Unter der Nachricht steht der Knopf „Bin dabei“: Wer schon im Planner bekannt ist, sagt damit direkt zu, Neue bekommen den Link zur Anmeldung. Die Antwort sieht nur, wer drückt.
         <a v-if="data.defaultBody !== body" href="#" @click.prevent="body = data.defaultBody">Standardtext</a>
       </p>
-      <label class="small"><input v-model="withThread" type="checkbox"> Privaten Thread für die Zugesagten anlegen</label>
+      <label class="field">
+        <span>Thread</span>
+        <select v-model="thread">
+          <option value="oeffentlich">Thread mit dem Event-Namen in einem eigenen Kanal</option>
+          <option value="privat">Privater Thread unter der Ankündigung</option>
+          <option value="keiner">Kein Thread</option>
+        </select>
+      </label>
+      <label v-if="thread === 'oeffentlich'" class="field">
+        <span>In welchem Kanal liegt der Thread?</span>
+        <select v-model="threadChannelId">
+          <option value="" disabled>Kanal wählen …</option>
+          <option v-for="c in data.channels" :key="c.id" :value="c.id"># {{ c.name }}</option>
+        </select>
+      </label>
       <p class="muted small">
-        <template v-if="withThread">Orga und Kontaktpersonen sind immer im Thread, wer zusagt, kommt automatisch dazu, wer absagt, fliegt raus.</template>
-        <template v-else>Ohne Thread: praktisch, wenn die Zugesagten über die Event-Rolle einen eigenen Kanal haben. Den Thread kannst du später noch anlegen.</template>
-        <span v-if="!withThread && /thread/i.test(body)" class="err"> Der Text erwähnt noch einen Thread.</span>
+        <template v-if="thread === 'oeffentlich'">
+          Z. B. #organisation in einer Kategorie, die nur die {{ eventRoleName }} sieht: Wer zusagt, bekommt die Rolle und sieht damit den Thread, niemand wird einzeln hinzugefügt.
+          Die Ankündigung verlinkt ihn (Platzhalter {thread}, sonst als letzte Zeile). Wer die Rolle nicht hat, z. B. Kontaktpersonen ohne Zusage, sieht ihn nicht.
+        </template>
+        <template v-else-if="thread === 'privat'">Orga und Kontaktpersonen sind immer im Thread, wer zusagt, kommt automatisch dazu, wer absagt, fliegt raus.</template>
+        <template v-else>Nur die Ankündigung mit „Bin dabei“.</template>
+        <span v-if="thread !== 'oeffentlich' && body.includes('{thread}')" class="err"> Der Text enthält {thread}, das bleibt dann leer.</span>
       </p>
       <p v-if="error" class="err">{{ error }}</p>
       <div class="row">
-        <button class="btn primary" :disabled="busy || !channelId || !body.trim()" @click="send">{{ channelName ? `In #${channelName} ankündigen` : 'Ankündigen' }}</button>
+        <button class="btn primary" :disabled="busy || !ready" @click="send">{{ channelName ? `In #${channelName} ankündigen` : 'Ankündigen' }}</button>
         <button class="btn" type="button" @click="emit('cancel')">Abbrechen</button>
       </div>
     </template>

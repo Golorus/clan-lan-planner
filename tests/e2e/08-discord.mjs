@@ -78,6 +78,8 @@ export default async function (ctx) {
   check(kan.data.botConfigured === false && kan.data.body.includes('{event}'), 'ohne Bot: keine Kanäle, Standardtext da')
   const ann = await leader.post(`/api/orga/events/${ev2.data.id}/ankuendigen`, { channelId: '123456789012345678', body: '@everyone {event}' })
   check(ann.status === 500 && /Bot ist nicht eingerichtet/.test(ann.data.statusMessage), `Ankündigen ohne Bot: verständlicher Fehler (${ann.status})`)
+  const annNoChan = await leader.post(`/api/orga/events/${ev2.data.id}/ankuendigen`, { channelId: '123456789012345678', body: 'x', thread: 'irgendwie' })
+  check(annNoChan.status === 400, `Ankündigen mit unbekannter Thread-Art abgelehnt (${annNoChan.status})`)
   await expectStatus(rot.post(`/api/orga/events/${ev2.data.id}/ankuendigen`, { channelId: '123456789012345678', body: 'x' }), 403, 'Kontaktperson kündigt an')
   const av = await leader.post('/api/orga/avatare')
   check(av.status === 500 && /Bot ist nicht eingerichtet/.test(av.data.statusMessage), `Avatare holen ohne Bot: verständlicher Fehler (${av.status})`)

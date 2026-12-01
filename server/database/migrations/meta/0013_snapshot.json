@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fe1f0a79-1961-4037-bc67-39e0462e04e2",
+  "id": "e110b82e-9ca2-42dc-bf93-d4aaf3f67c24",
   "prevId": "8b89fd09-e4c2-41d7-98c6-d5a701e710fa",
   "tables": {
     "assets": {
@@ -231,6 +231,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "discord_thread_public": {
+          "name": "discord_thread_public",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "registration_open": {
           "name": "registration_open",

@@ -1,16 +1,18 @@
 import { z } from 'zod'
 
+const channel = z.string().regex(/^\d{5,25}$/, 'Bitte einen Kanal wählen.')
 const bodySchema = z.object({
-  channelId: z.string().regex(/^\d{5,25}$/, 'Bitte einen Kanal wählen.'),
+  channelId: channel,
   body: z.string().trim().min(1, 'Der Text ist leer.').max(1800),
-  /** false = nur die Nachricht mit „Bin dabei“, kein privater Thread */
-  withThread: z.boolean().default(true),
+  /** oeffentlich = Thread mit dem Event-Namen in threadChannelId; privat = privater Thread unter der Ankündigung; keiner */
+  thread: z.enum(['oeffentlich', 'privat', 'keiner']).default('privat'),
+  threadChannelId: channel.nullish(),
 })
 
-/** Event im gewählten Kanal ankündigen (mit @everyone, wenn im Text, und Knopf „Bin dabei“), auf Wunsch mit privatem Thread */
+/** Event im gewählten Kanal ankündigen (mit @everyone, wenn im Text, und Knopf „Bin dabei“), dazu der Thread nach Wahl */
 export default defineEventHandler(async (event) => {
   const leader = await requireLeaderActor(event)
   const { id } = await getValidatedRouterParams(event, z.object({ id: z.coerce.number().int().positive() }).parse)
-  const { channelId, body, withThread } = await readValidatedBody(event, bodySchema.parse)
-  return announceEvent(leader, id, channelId, body, withThread)
+  const body = await readValidatedBody(event, bodySchema.parse)
+  return announceEvent(leader, id, { channelId: body.channelId, body: body.body, thread: body.thread, threadChannelId: body.threadChannelId })
 })
