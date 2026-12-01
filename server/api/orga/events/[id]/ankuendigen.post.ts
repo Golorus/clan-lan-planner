@@ -5,7 +5,7 @@ const bodySchema = z.object({
   body: z.string().trim().min(1, 'Der Text ist leer.').max(1800),
 })
 
-/** Event in #organisation ankündigen (mit @everyone, wenn im Text) und den privaten Thread dazu anlegen */
+/** Event im gewählten Kanal ankündigen (mit @everyone, wenn im Text) und den privaten Thread dazu anlegen */
 export default defineEventHandler(async (event) => {
   const leader = await requireLeaderActor(event)
   const { id } = await getValidatedRouterParams(event, z.object({ id: z.coerce.number().int().positive() }).parse)

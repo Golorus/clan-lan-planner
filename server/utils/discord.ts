@@ -117,11 +117,11 @@ export async function membersWithRole(roleId: string) {
   return found
 }
 
-// ── Ankündigung in #organisation und der private Thread dazu ──
+// ── Ankündigung im gewählten Kanal und der private Thread dazu ──
 
 export interface GuildChannel { id: string, name: string, type: number, position: number }
 
-/** Text- und Ankündigungskanäle unseres Servers (zur Auswahl von #organisation) */
+/** Text- und Ankündigungskanäle unseres Servers (zur Auswahl des Ankündigungskanals) */
 export async function listTextChannels() {
   const channels = await discordApi<GuildChannel[]>('GET', `/guilds/${guildId()}/channels`)
   return channels.filter(c => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position)

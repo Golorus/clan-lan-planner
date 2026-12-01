@@ -4,7 +4,7 @@ import { formatEventRange } from '#shared/utils/eventTime'
 import { threadChanges, type ThreadPlan } from './threadMembers'
 
 /**
- * Ankündigung eines Events in #organisation (mit @everyone) und der private Thread dazu, wie bisher von Hand.
+ * Ankündigung eines Events im gewählten Kanal (mit @everyone) und der private Thread dazu, wie bisher von Hand.
  * Im Thread sind Orga und Kontaktpersonen immer, dazu alle Zugesagten (= wer die Event-Rolle hat): Zusage bzw.
  * Nachrücken holt jemanden hinein, Absage nimmt ihn heraus. Gilt nur für den Thread des aktuellen Events.
  */
