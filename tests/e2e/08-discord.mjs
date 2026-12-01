@@ -15,6 +15,25 @@ export default async function (ctx) {
     check(press.data?.data?.flags === 64, 'Cem drückt Bens Knopf: abgelehnt (nur für ihn sichtbar)')
     const own = await interaction({ type: 3, user: { id: ID.ben }, data: { custom_id: `st:ab:${B2}` }, message: { content: 'Erinnerung' } })
     check(own.data?.type === 7 && /abgesagt|abgemeldet/.test(own.data?.data?.content), 'Ben drückt „Bin nicht dabei“: Nachricht wird aktualisiert')
+    // „Bin dabei“ unter der Ankündigung: Antwort nur für die Person; Ben ist gerade abgesagt und im Planner bekannt
+    const EV = ev2.data.id
+    const annStranger = await interaction({ type: 3, user: { id: '410000000000009002' }, data: { custom_id: `an:zu:${EV}` }, message: { id: '1', content: 'Ankündigung' } })
+    check(annStranger.data?.type === 4 && annStranger.data.data.flags === 64 && /im Planner an/.test(annStranger.data.data.content), 'Ankündigung: Unbekannter bekommt den Link zur Anmeldung, nur für ihn sichtbar')
+    const annOld = await interaction({ type: 3, user: { id: ID.ben }, data: { custom_id: 'an:zu:999999' }, message: { id: '1', content: 'Ankündigung' } })
+    check(/nicht mehr aktuell/.test(annOld.data?.data?.content ?? ''), 'Ankündigung eines alten Events: Hinweis')
+    const annBen = await interaction({ type: 3, user: { id: ID.ben }, data: { custom_id: `an:zu:${EV}` }, message: { id: '1', content: 'Ankündigung' } })
+    check(annBen.data?.type === 4 && annBen.data.data.flags === 64, 'Ankündigung: Ben drückt „Bin dabei“, die Ankündigung selbst bleibt unverändert')
+    if (/dabei!/.test(annBen.data?.data?.content ?? '')) {
+      check((await regOf(ID.ben))?.status === 'zugesagt', 'Ankündigung: Ben ist im Planner zugesagt')
+      check(annBen.data.data.components[0].components.some(c => c.custom_id === `an:ab:${EV}`), 'Bestätigung hat „Doch nicht dabei“')
+      const undo = await interaction({ type: 3, user: { id: ID.ben }, data: { custom_id: `an:ab:${EV}` }, message: { id: '2', content: annBen.data.data.content } })
+      check(undo.data?.type === 7 && /abgemeldet/.test(undo.data.data.content), '„Doch nicht dabei“ ändert die Bestätigung')
+      check((await regOf(ID.ben))?.status === 'abgesagt', 'Ben ist wieder abgesagt')
+    }
+    else {
+      check(/Bedarfsabfrage|Plätze|Warteliste/.test(annBen.data?.data?.content ?? ''), `Ankündigung: Zusage gerade nicht möglich, mit Grund (${annBen.data?.data?.content})`)
+    }
+
     const modal = await interaction({ type: 3, user: { id: ID.gina }, data: { custom_id: `bk:${G2}` }, message: { content: 'x' } })
     check(modal.data?.type === 9, '„Ich habe gebucht“ öffnet das Formular')
     const sent = await interaction({ type: 5, user: { id: ID.gina }, data: { custom_id: `bkm:${G2}`, components: [{ components: [{ custom_id: 'seat', value: 'B-5' }] }] }, message: { content: 'x' } })

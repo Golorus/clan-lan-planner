@@ -1,4 +1,4 @@
-import { check, login, expectStatus, ID } from './lib.mjs'
+import { check, login, expectStatus, ID, interaction } from './lib.mjs'
 
 /** Folge-Event, Zusage/Absage, Frist der Bedarfsabfrage */
 export default async function (ctx) {
@@ -34,7 +34,20 @@ export default async function (ctx) {
   const regOf = async id => (await tn2()).find(p => p.discordId === id)
   const B2 = (await regOf(ID.ben)).id, C2 = (await regOf(ID.cem)).id
   await expectStatus(ben.post('/api/sitzplan/status', { status: 'zugesagt' }), 200, 'Ben: Bin dabei')
-  await expectStatus(cem.post('/api/sitzplan/status', { status: 'zugesagt' }), 200, 'Cem: Bin dabei')
+  // Cem sagt über den Knopf unter der Ankündigung zu (wenn der Server Knöpfe kann), sonst im Planner
+  const annPress = (custom_id, messageId = '1') => interaction({ type: 3, user: { id: ID.cem }, data: { custom_id }, message: { id: messageId, content: 'x' } })
+  const cemAnn = await annPress(`an:zu:${ev2.data.id}`)
+  if (cemAnn.status === 401) await expectStatus(cem.post('/api/sitzplan/status', { status: 'zugesagt' }), 200, 'Cem: Bin dabei')
+  else {
+    check(cemAnn.data?.type === 4 && cemAnn.data.data.flags === 64 && /dabei!/.test(cemAnn.data.data.content), `Ankündigung: Cem sagt per Knopf zu, nur für ihn sichtbar (${cemAnn.data?.data?.content})`)
+    check((await regOf(ID.cem))?.status === 'zugesagt', 'Ankündigung: Cem ist im Planner zugesagt')
+    const undo = await annPress(`an:ab:${ev2.data.id}`, '2')
+    check(undo.data?.type === 7 && /abgemeldet/.test(undo.data.data.content) && (await regOf(ID.cem))?.status === 'abgesagt', '„Doch nicht dabei“: Cem ist abgesagt, Bestätigung geändert')
+    const again = await annPress(`an:zu:${ev2.data.id}`)
+    check(/dabei!/.test(again.data?.data?.content ?? '') && (await regOf(ID.cem))?.status === 'zugesagt', 'Ankündigung: Cem sagt wieder zu')
+    const twice = await annPress(`an:zu:${ev2.data.id}`)
+    check(/schon dabei/.test(twice.data?.data?.content ?? ''), 'Ankündigung: zweimal drücken ändert nichts')
+  }
   await expectStatus(ben.post('/api/sitzplan/platz', { registrationId: B2, seat: 'A-81' }), 200, 'Ben wählt A-81')
   await expectStatus(rot.post('/api/sitzplan/status', { registrationId: B2, status: 'zugesagt' }), 200, 'Kontaktperson: Ben ist schon zugesagt (ändert nichts)')
   await expectStatus(rot.post('/api/sitzplan/status', { registrationId: C2, status: 'abgesagt' }), 403, 'Rot sagt für Cem (Blau) ab')

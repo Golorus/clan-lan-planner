@@ -4,21 +4,26 @@ useHead({ title: 'Spiele · Orga' })
 
 const { data, refresh } = await useFetch('/api/orga/spiele', { key: 'orga-spiele' })
 const channel = ref(data.value?.playChannelId ?? '')
+const category = ref(data.value?.voiceCategoryId ?? '')
 watch(data, (d) => {
   if (d && !channel.value) channel.value = d.playChannelId ?? ''
+  if (d && !category.value) category.value = d.voiceCategoryId ?? ''
 })
 const state = ref('')
-async function saveChannel() {
-  state.value = ''
+const voiceState = ref('')
+async function save(body: Record<string, string | null>, out: Ref<string>) {
+  out.value = ''
   try {
-    await api('/api/orga/spiele/kanal', { method: 'PUT', body: { channelId: channel.value || null } })
-    state.value = 'Gespeichert.'
+    await api('/api/orga/spiele/kanal', { method: 'PUT', body })
+    out.value = 'Gespeichert.'
     await refresh()
   }
   catch (e) {
-    state.value = apiError(e)
+    out.value = apiError(e)
   }
 }
+const saveChannel = () => save({ channelId: channel.value || null }, state)
+const saveCategory = () => save({ voiceCategoryId: category.value || null }, voiceState)
 </script>
 
 <template>
@@ -42,6 +47,27 @@ async function saveChannel() {
         </select>
         <button class="btn" @click="saveChannel">Speichern</button>
         <span class="muted small">{{ state }}</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Sprachkanal je Runde</h2>
+      <p class="muted small">
+        Ist eine Kategorie gewählt, legt der Bot für jede Runde einen eigenen Sprachkanal mit ihrem Namen an (z. B. „Dota 2 · 5-Stack“),
+        verlinkt ihn auf der Karte und in der Erinnerung und löscht ihn wieder: mit dem Knopf „Runde beendet“, beim Absagen und
+        spätestens 4 Stunden nach dem Start. Er fasst nur Kanäle an, die er selbst angelegt hat, höchstens 10 gleichzeitig.
+        Sichtbar sind sie für alle, die die Kategorie sehen. Der Bot braucht in der Kategorie „Kanal ansehen“, „Verbinden“ und
+        „Kanäle verwalten“ (nur dort, nicht serverweit).
+      </p>
+      <p v-if="!data?.botConfigured" class="muted small">Der Discord-Bot ist nicht eingerichtet.</p>
+      <p v-else-if="data.error" class="err small">{{ data.error }}</p>
+      <div v-else class="row">
+        <select v-model="category" aria-label="Kategorie für Sprachkanäle">
+          <option value="">keine Sprachkanäle</option>
+          <option v-for="c in data.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+        <button class="btn" @click="saveCategory">Speichern</button>
+        <span class="muted small">{{ voiceState }}</span>
       </div>
     </section>
 

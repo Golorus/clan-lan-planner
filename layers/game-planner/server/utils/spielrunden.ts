@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNull, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import {
-  gameChoiceLabel, MAX_AHEAD_MS, MAX_PLAYERS, OPEN_AFTER_START_MS, parseRoundButton, parseRoundTime, REMIND_BEFORE_MS,
-  remindAtFor, roundButtons, roundCardText, roundTitle, sortGames, type GameStat, type RoundView,
+  gameChoiceLabel, MAX_AHEAD_MS, MAX_PLAYERS, MAX_VOICE_CHANNELS, OPEN_AFTER_START_MS, parseRoundButton, parseRoundTime, REMIND_BEFORE_MS,
+  remindAtFor, roundButtons, roundCardText, roundTitle, sortGames, voiceDue, type GameStat, type RoundView,
 } from '../../shared/spielrunden'
 import type { ButtonPress, CommandInteraction, DiscordCommand } from '../../../../server/utils/discordCommands'
 
@@ -10,6 +10,9 @@ import type { ButtonPress, CommandInteraction, DiscordCommand } from '../../../.
  * (/orga › Spiele), Knöpfe „Bin dabei“, „Raus“, „Absagen“. Ist eine Runde voll, macht „Bin dabei“ die nächste auf.
  * 15 Minuten vor dem Start erinnert der Bot die Spieler im Kanal; 30 Minuten nach dem Start gilt sie als gespielt.
  * Mitmachen dürfen Zugesagte des aktuellen Events und die Orga. Text und Knöpfe: ../../shared/spielrunden.ts.
+ * Ist eine Kategorie für Sprachkanäle gewählt, bekommt jede Runde einen eigenen Sprachkanal mit ihrem Namen. Der Bot löscht
+ * ihn bei „Runde beendet“, beim Absagen und spätestens 4 Stunden nach dem Start (Takt, auch gleich nach dem Start des Servers).
+ * Er fasst nur Kanäle an, deren ID er beim Anlegen gespeichert hat. Wer im Kanal ist, sieht der Bot nicht (kein Gateway).
  */
 
 const STRING = 3
@@ -28,15 +31,36 @@ const reply = (text: string) => ({ type: MESSAGE, data: { content: text.slice(0,
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
 const same = (a: string, b: string) => norm(a).toLocaleLowerCase('de') === norm(b).toLocaleLowerCase('de')
 
-/** Einstellungen des Moduls (settings, Schlüssel „gamePlanner“): Kanal für die Karten aus /orga › Spiele */
-export function playChannelId(): string | null {
+interface GamePlannerSettings { channelId: string | null, voiceCategoryId: string | null }
+
+const discordId = (v: unknown) => typeof v === 'string' && /^\d{5,25}$/.test(v.trim()) ? v.trim() : null
+
+/**
+ * Einstellungen des Moduls (settings, Schlüssel „gamePlanner“): Spielkanal für die Karten und Kategorie für die
+ * Sprachkanäle, beides aus /orga › Spiele. Was dort nicht gesetzt ist, kommt aus der .env
+ * (NUXT_GAME_PLANNER_CHANNEL_ID, NUXT_GAME_PLANNER_VOICE_CATEGORY_ID), z. B. für eine Testseite mit frischer Datenbank.
+ */
+function settings(): GamePlannerSettings {
   const row = useDb().select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
-  const id = row ? (JSON.parse(row.value) as { channelId?: unknown }).channelId : null
-  return typeof id === 'string' && /^\d{5,25}$/.test(id) ? id : null
+  const saved = row ? JSON.parse(row.value) as Partial<Record<keyof GamePlannerSettings, unknown>> : {}
+  const env = (useRuntimeConfig().gamePlanner ?? {}) as Partial<Record<keyof GamePlannerSettings, unknown>>
+  return {
+    channelId: discordId(saved.channelId) ?? discordId(env.channelId),
+    voiceCategoryId: discordId(saved.voiceCategoryId) ?? discordId(env.voiceCategoryId),
+  }
 }
 
-export function savePlayChannelId(channelId: string | null) {
-  const value = JSON.stringify({ channelId })
+export function playChannelId(): string | null {
+  return settings().channelId
+}
+
+export function voiceCategoryId(): string | null {
+  return settings().voiceCategoryId
+}
+
+export function saveGamePlannerSettings(patch: Partial<GamePlannerSettings>) {
+  const row = useDb().select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
+  const value = JSON.stringify({ ...(row ? JSON.parse(row.value) as object : {}), ...patch })
   useDb().insert(tables.settings).values({ key: 'gamePlanner', value }).onConflictDoUpdate({ target: tables.settings.key, set: { value } }).run()
 }
 
@@ -152,6 +176,7 @@ export function roundView(r: RoundRow): RoundView {
   return {
     id: r.id, game, mode, number: r.number, startsAt: r.startsAt, maxPlayers: r.maxPlayers, minPlayers: r.minPlayers,
     note: r.note, createdBy: r.createdBy, status: r.status, players: playersOf(r.id), nextUrl: messageUrl(next), prevUrl: messageUrl(prev),
+    voiceChannelId: r.voiceChannelId,
   }
 }
 
@@ -212,6 +237,71 @@ function remindNowIfFullAndSoon(r: RoundRow) {
   kickRoundTicker()
 }
 
+// ── Sprachkanal je Runde ──
+
+/** Sprachkanäle, die der Bot gerade für Runden hat */
+function openVoiceCount() {
+  return useDb().select({ n: sql<number>`count(*)` }).from(R).where(isNotNull(R.voiceChannelId)).get()?.n ?? 0
+}
+
+/**
+ * Sprachkanal für eine Runde anlegen (Name = Titel der Runde) und auf der Karte verlinken. Läuft nach der Antwort an
+ * Discord weiter, damit /spielen nicht auf zwei weitere Aufrufe warten muss. Ohne Kategorie, ohne Bot oder bei
+ * schon 10 offenen Kanälen gibt es keinen; die Runde geht trotzdem.
+ */
+async function openVoice(roundId: number) {
+  const categoryId = voiceCategoryId()
+  if (!categoryId || !botCanPost()) return
+  const r = loadRound(roundId)
+  if (!r || r.voiceChannelId || r.status !== 'offen') return
+  if (openVoiceCount() >= MAX_VOICE_CHANNELS) {
+    console.warn(`[spielrunden] schon ${MAX_VOICE_CHANNELS} Sprachkanäle offen, Runde ${r.id} bekommt keinen`)
+    return
+  }
+  try {
+    const id = await createVoiceChannel(categoryId, roundTitle(roundView(r)))
+    useDb().update(R).set({ voiceChannelId: id }).where(eq(R.id, r.id)).run()
+    // zwischendurch abgesagt? Dann gleich wieder weg
+    if (loadRound(r.id)?.status === 'abgesagt') await closeVoice(r.id)
+    else await refreshCard(r.id)
+  }
+  catch (e) {
+    console.error('[spielrunden] Sprachkanal nicht angelegt:', e instanceof Error ? e.message : e)
+  }
+}
+
+/** Nach einem Fehler beim Löschen erst nach einer Weile wieder versuchen (Rate-Limit, fehlendes Recht) */
+const voiceRetryAt = new Map<number, number>()
+const VOICE_RETRY_MS = 10 * 60_000
+
+/** Sprachkanal der Runde löschen (nur den gespeicherten) und die Karte neu zeichnen; false = Löschen ging nicht */
+async function closeVoice(roundId: number, redraw = true) {
+  const r = loadRound(roundId)
+  if (!r?.voiceChannelId) return true
+  try {
+    await deleteVoiceChannel(r.voiceChannelId)
+  }
+  catch (e) {
+    voiceRetryAt.set(r.id, Date.now() + VOICE_RETRY_MS)
+    console.error('[spielrunden] Sprachkanal nicht gelöscht:', e instanceof Error ? e.message : e)
+    return false
+  }
+  voiceRetryAt.delete(r.id)
+  useDb().update(R).set({ voiceChannelId: null }).where(eq(R.id, r.id)).run()
+  if (redraw) await refreshCard(r.id)
+  return true
+}
+
+/** Aufräumen: Sprachkanäle abgesagter Runden und solcher, die vor mehr als 4 Stunden begonnen haben */
+async function closeDueVoices(now: Date) {
+  if (!botCanPost()) return
+  const withVoice = useDb().select().from(R).where(isNotNull(R.voiceChannelId)).all()
+  for (const r of withVoice) {
+    if (!voiceDue(r, now) || (voiceRetryAt.get(r.id) ?? 0) > now.getTime()) continue
+    await closeVoice(r.id)
+  }
+}
+
 // ── Takt: Erinnerungen und Runden schließen ──
 
 let ticking = false
@@ -237,7 +327,8 @@ export async function roundTick(now = new Date()) {
       if (!players.length || !r.channelId || !botCanPost()) continue
       const v = roundView(r)
       const missing = r.minPlayers && players.length < r.minPlayers ? ` Es fehlen noch ${r.minPlayers - players.length}.` : ''
-      const text = `⏰ Gleich geht's los (<t:${Math.floor(r.startsAt.getTime() / 1000)}:R>): **${roundTitle(v)}**. Startet schon mal das Spiel!${missing}\n${players.map(id => `<@${id}>`).join(' ')}`
+      const voice = r.voiceChannelId ? ` Sprachkanal: <#${r.voiceChannelId}>` : ''
+      const text = `⏰ Gleich geht's los (<t:${Math.floor(r.startsAt.getTime() / 1000)}:R>): **${roundTitle(v)}**. Startet schon mal das Spiel!${voice}${missing}\n${players.map(id => `<@${id}>`).join(' ')}`
       try {
         await postChannelCard(r.channelId, text, { ping: players, replyTo: r.messageId })
       }
@@ -250,6 +341,7 @@ export async function roundTick(now = new Date()) {
       db.update(R).set({ status: playersOf(r.id).length ? 'gestartet' : 'abgesagt' }).where(eq(R.id, r.id)).run()
       await refreshCard(r.id)
     }
+    await closeDueVoices(now)
   }
   catch (e) {
     console.error('[spielrunden] Takt abgebrochen:', e)
@@ -326,6 +418,7 @@ async function handleSpielen(it: CommandInteraction) {
   try {
     if (await publishRound(r)) {
       const posted = loadRound(r.id)!
+      void openVoice(r.id)
       return reply(`✅ Deine Runde steht im Kanal: ${messageUrl(posted)}`)
     }
   }
@@ -421,6 +514,17 @@ export async function handleRoundButton(p: ButtonPress) {
     r = loadRound(r.id)!
   }
   const update = (row: RoundRow) => ({ type: UPDATE_MESSAGE, data: { ...card(row), allowed_mentions: { parse: [] } } })
+
+  // „Runde beendet“: Sprachkanal weg; geht für Mitspieler, Ersteller und Orga, sobald die Runde begonnen hat
+  if (btn.action === 'ende') {
+    if (r.status === 'abgesagt' || !r.voiceChannelId) return reply('Diese Runde hat keinen Sprachkanal mehr.')
+    if (!playersOf(r.id).includes(p.userId) && r.createdBy !== p.userId && !(await isLeader(p.userId))) return reply('Beenden können nur Mitspieler dieser Runde und die Orga.')
+    if (r.status === 'offen' && r.startsAt.getTime() > Date.now()) return reply('Die Runde hat noch nicht angefangen. Fällt sie aus: „Absagen“.')
+    if (!(await closeVoice(r.id, false))) return reply('Der Sprachkanal ließ sich gerade nicht löschen. Der Bot versucht es später noch einmal.')
+    if (r.status === 'offen') db.update(R).set({ status: 'gestartet' }).where(eq(R.id, r.id)).run()
+    return update(loadRound(r.id)!)
+  }
+
   if (r.status !== 'offen') return reply(r.status === 'abgesagt' ? 'Diese Runde ist abgesagt.' : 'Diese Runde läuft schon bzw. ist vorbei.')
 
   const players = playersOf(r.id)
@@ -429,13 +533,17 @@ export async function handleRoundButton(p: ButtonPress) {
   if (btn.action === 'raus') {
     if (!isIn) return reply('Du warst in dieser Runde nicht dabei.')
     db.delete(P).where(and(eq(P.roundId, r.id), eq(P.discordId, p.userId))).run()
-    if (players.length === 1) db.update(R).set({ status: 'abgesagt' }).where(eq(R.id, r.id)).run()
+    if (players.length === 1) {
+      db.update(R).set({ status: 'abgesagt' }).where(eq(R.id, r.id)).run()
+      void closeVoice(r.id, false)
+    }
     return update(loadRound(r.id)!)
   }
 
   if (btn.action === 'ab') {
     if (r.createdBy !== p.userId && !(await isLeader(p.userId))) return reply('Absagen kann nur, wer die Runde aufgemacht hat (oder die Orga). Selbst raus: „Raus“.')
     db.update(R).set({ status: 'abgesagt' }).where(eq(R.id, r.id)).run()
+    void closeVoice(r.id, false)
     const others = players.filter(id => id !== p.userId)
     if (others.length && r.channelId && botCanPost()) {
       const v = roundView(r)
@@ -471,7 +579,10 @@ export async function handleRoundButton(p: ButtonPress) {
     minPlayers: r.minPlayers, note: r.note, createdBy: p.userId, seriesId: r.seriesId ?? r.id, number: Number(lastNumber) + 1,
   })
   try {
-    if (await publishRound(round2)) return update(loadRound(r.id)!)
+    if (await publishRound(round2)) {
+      void openVoice(round2.id)
+      return update(loadRound(r.id)!)
+    }
   }
   catch (e) {
     console.error('[spielrunden] neue Runde nicht gepostet:', e instanceof Error ? e.message : e)
@@ -481,9 +592,12 @@ export async function handleRoundButton(p: ButtonPress) {
   return { type: MESSAGE, data: { ...card(round2), allowed_mentions: { parse: [] } } }
 }
 
-/** Für die Einrichtungs-Ampel: ist ein Spielkanal gewählt? */
+/** Für die Einrichtungs-Ampel: Spielkanal und Kategorie für Sprachkanäle gewählt? */
 export function playChannelCheck() {
   const ok = !!playChannelId()
-  return [{ key: 'play-channel', level: ok ? 'ok' as const : 'warn' as const, text: ok ? 'Spielkanal für /spielen gewählt.' : 'Kein Spielkanal für /spielen gewählt (/orga › Spiele); Karten erscheinen dann dort, wo der Befehl getippt wurde.' }]
+  const voice = !!voiceCategoryId()
+  return [
+    { key: 'play-channel', level: ok ? 'ok' as const : 'warn' as const, text: ok ? 'Spielkanal für /spielen gewählt.' : 'Kein Spielkanal für /spielen gewählt (/orga › Spiele); Karten erscheinen dann dort, wo der Befehl getippt wurde.' },
+    { key: 'play-voice', level: voice ? 'ok' as const : 'warn' as const, text: voice ? 'Jede Runde bekommt einen eigenen Sprachkanal.' : 'Keine Kategorie für Sprachkanäle gewählt (/orga › Spiele): Runden ohne eigenen Sprachkanal.' },
+  ]
 }
-

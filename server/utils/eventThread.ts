@@ -4,7 +4,7 @@ import { formatEventRange } from '#shared/utils/eventTime'
 import { threadChanges, type ThreadPlan } from './threadMembers'
 
 /**
- * Ankündigung eines Events im gewählten Kanal (mit @everyone) und der private Thread dazu, wie bisher von Hand.
+ * Ankündigung eines Events im gewählten Kanal (mit @everyone und Knopf „Bin dabei“) und, wenn gewünscht, der private Thread dazu.
  * Im Thread sind Orga und Kontaktpersonen immer, dazu alle Zugesagten (= wer die Event-Rolle hat): Zusage bzw.
  * Nachrücken holt jemanden hinein, Absage nimmt ihn heraus. Gilt nur für den Thread des aktuellen Events.
  */
@@ -97,37 +97,59 @@ export function applyEventThread(eventId: number, changes: RoleChange[]) {
   })()
 }
 
-/**
- * „Ankündigen“: Text mit @everyone in den Kanal, privaten Thread anlegen, Orga, Kontaktpersonen und Zugesagte
- * hineinholen. Nur für das aktuelle Event (der Thread folgt dessen Zusagen) und nur einmal.
- */
-export async function announceEvent(actor: Pick<Actor, 'discordId' | 'name'>, eventId: number, channelId: string, body: string) {
+function announceTarget(eventId: number) {
   if (!discordConfigured()) throw createError({ statusCode: 500, statusMessage: 'Der Discord-Bot ist nicht eingerichtet (NUXT_DISCORD_BOT_TOKEN, NUXT_DISCORD_GUILD_ID).' })
-  const E = tables.events
-  const ev = useDb().select().from(E).where(eq(E.id, eventId)).get()
+  const ev = useDb().select().from(tables.events).where(eq(tables.events.id, eventId)).get()
   if (!ev) throw createError({ statusCode: 404, statusMessage: 'Dieses Event gibt es nicht.' })
-  if (!ev.isCurrent) throw createError({ statusCode: 409, statusMessage: 'Erst zum aktuellen Event machen: der Thread folgt den Zusagen des aktuellen Events.' })
+  if (!ev.isCurrent) throw createError({ statusCode: 409, statusMessage: 'Erst zum aktuellen Event machen: Knopf und Thread folgen den Zusagen des aktuellen Events.' })
   if (ev.discordThreadId) throw createError({ statusCode: 409, statusMessage: 'Dieses Event ist schon angekündigt.' })
-  saveDiscordSettings({ announceChannelId: channelId, announceBody: body })
+  return ev
+}
 
+/**
+ * „Ankündigen“: Text mit @everyone in den Kanal, darunter der Knopf „Bin dabei“ (server/utils/announceJoin.ts).
+ * Mit Thread (Standard) legt der Bot dazu einen privaten Thread an und holt Orga, Kontaktpersonen und Zugesagte hinein;
+ * ohne Thread bleibt es bei der Nachricht (z. B. wenn die Zugesagten über die Event-Rolle einen eigenen Kanal haben).
+ * Nur für das aktuelle Event (der Thread folgt dessen Zusagen) und nur einmal.
+ */
+export async function announceEvent(actor: Pick<Actor, 'discordId' | 'name'>, eventId: number, channelId: string, body: string, withThread = true) {
+  const ev = announceTarget(eventId)
+  if (ev.announceMessageId) throw createError({ statusCode: 409, statusMessage: 'Dieses Event ist schon angekündigt.' })
+  saveDiscordSettings({ announceChannelId: channelId, announceBody: body })
   const content = renderAnnouncement(body, ev)
-  let messageId: string, threadId: string
+  let messageId: string
   try {
-    messageId = await postChannelMessage(channelId, content, content.includes('@everyone'))
+    messageId = await postChannelMessage(channelId, content, content.includes('@everyone'), announceButtons(ev.id))
   }
   catch (e) {
     throw createError({ statusCode: 502, statusMessage: 'Ankündigung nicht gesendet: ' + channelErrorText(e) })
   }
+  useDb().update(tables.events).set({ announceChannelId: channelId, announceMessageId: messageId }).where(eq(tables.events.id, ev.id)).run()
+  writeLog(useDb(), ev.id, actor, { action: 'angekündigt', detail: withThread ? 'mit privatem Thread' : 'ohne Thread' })
+  if (!withThread) return { messageUrl: channelUrl(channelId, messageId), threadUrl: null, sync: null }
   try {
-    threadId = await createPrivateThread(channelId, ev.name)
-    await postChannelMessage(threadId, renderAnnouncement('Hier geht es weiter für alle, die bei {event} dabei sind. Wer im Planner zusagt, kommt automatisch dazu: {link}', ev))
+    return { messageUrl: channelUrl(channelId, messageId), ...await addAnnouncementThread(actor, ev.id) }
   }
   catch (e) {
-    useDb().update(E).set({ announceChannelId: channelId, announceMessageId: messageId }).where(eq(E.id, ev.id)).run()
-    throw createError({ statusCode: 502, statusMessage: 'Angekündigt, aber der Thread ließ sich nicht anlegen: ' + channelErrorText(e) })
+    const msg = e && typeof e === 'object' && 'statusMessage' in e ? String((e as { statusMessage: string }).statusMessage) : channelErrorText(e)
+    throw createError({ statusCode: 502, statusMessage: 'Angekündigt, aber ' + msg.replace(/^Der Thread/, 'der Thread') })
   }
-  useDb().update(E).set({ announceChannelId: channelId, announceMessageId: messageId, discordThreadId: threadId }).where(eq(E.id, ev.id)).run()
-  writeLog(useDb(), ev.id, actor, { action: 'angekündigt', detail: 'mit privatem Thread' })
+}
+
+/** Privaten Thread unter der schon gesendeten Ankündigung anlegen (auch nachträglich) und abgleichen */
+export async function addAnnouncementThread(actor: Pick<Actor, 'discordId' | 'name'>, eventId: number) {
+  const ev = announceTarget(eventId)
+  if (!ev.announceChannelId || !ev.announceMessageId) throw createError({ statusCode: 409, statusMessage: 'Erst ankündigen, dann kommt der Thread darunter.' })
+  let threadId: string
+  try {
+    threadId = await createPrivateThread(ev.announceChannelId, ev.name)
+    await postChannelMessage(threadId, renderAnnouncement('Hier geht es weiter für alle, die bei {event} dabei sind. Wer zusagt, kommt automatisch dazu: {link}', ev))
+  }
+  catch (e) {
+    throw createError({ statusCode: 502, statusMessage: 'Der Thread ließ sich nicht anlegen: ' + channelErrorText(e) })
+  }
+  useDb().update(tables.events).set({ discordThreadId: threadId }).where(eq(tables.events.id, ev.id)).run()
+  writeLog(useDb(), ev.id, actor, { action: 'thread angelegt' })
   const sync = await syncEventThread(actor)
-  return { messageUrl: channelUrl(channelId, messageId), threadUrl: channelUrl(threadId), sync }
+  return { threadUrl: channelUrl(threadId), sync }
 }

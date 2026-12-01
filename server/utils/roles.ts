@@ -7,7 +7,7 @@ import { resolveRoles, type RoleConfig } from './roleGuard'
  */
 export interface DiscordSettings { eventRoleId: string | null, announceChannelId: string | null, announceBody: string }
 
-export const DEFAULT_ANNOUNCE = '@everyone {event} steht an: {datum}{ort}! Wer kommt mit? Sagt bis {frist} im Planner zu, dort sucht ihr euch auch gleich euren Platz aus: {link}\nAlles Weitere besprechen wir im Thread.'
+export const DEFAULT_ANNOUNCE = '@everyone {event} steht an: {datum}{ort}! Wer kommt mit? Sagt bis {frist} zu, mit dem Knopf hier oder im Planner, dort sucht ihr euch auch gleich euren Platz aus: {link}'
 
 export function getDiscordSettings(): DiscordSettings {
   const row = useDb().select().from(tables.settings).where(eq(tables.settings.key, 'discord')).get()

@@ -127,10 +127,62 @@ export async function listTextChannels() {
   return channels.filter(c => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position)
 }
 
-/** Nachricht in einen Kanal; @everyone pingt nur, wenn everyone = true (und der Bot das Recht dazu hat) */
-export async function postChannelMessage(channelId: string, content: string, everyone = false) {
+/** Kategorien unseres Servers (z. B. für die Sprachkanäle der Spielrunden) */
+export async function listCategories() {
+  const channels = await discordApi<GuildChannel[]>('GET', `/guilds/${guildId()}/channels`)
+  return channels.filter(c => c.type === 4).sort((a, b) => a.position - b.position)
+}
+
+interface Overwrite { id: string, type: number, allow: string, deny: string }
+
+/** Rechte, die ein Sprachkanal von seiner Kategorie übernimmt: Kanal ansehen, Verbinden, Kanäle verwalten */
+const VOICE_COPY = (1n << 10n) | (1n << 20n) | (1n << 4n)
+
+/**
+ * Sprachkanal in einer Kategorie anlegen. Sichtbarkeit wie die Kategorie: deren Berechtigungen für „Kanal ansehen“,
+ * „Verbinden“ und „Kanäle verwalten“ werden ausdrücklich übernommen (Discord erlaubt dem Bot nur Rechte, die er in
+ * der Kategorie selbst hat; deshalb nur diese drei). Der Bot braucht in der Kategorie genau diese drei Rechte.
+ */
+export async function createVoiceChannel(categoryId: string, name: string) {
+  const cat = await discordApi<{ id: string, type: number, permission_overwrites?: Overwrite[] }>('GET', `/channels/${categoryId}`)
+  if (cat.type !== 4) throw new DiscordError(400, undefined, 'Die gewählte Kategorie ist keine Kategorie.')
+  const permission_overwrites = (cat.permission_overwrites ?? [])
+    .map(o => ({ id: o.id, type: o.type, allow: String(BigInt(o.allow) & VOICE_COPY), deny: String(BigInt(o.deny) & VOICE_COPY) }))
+    .filter(o => o.allow !== '0' || o.deny !== '0')
+  return (await discordApi<{ id: string }>('POST', `/guilds/${guildId()}/channels`, {
+    name: name.slice(0, 100), type: 2, parent_id: categoryId, permission_overwrites,
+  })).id
+}
+
+/**
+ * Einen Sprachkanal löschen, den der Bot selbst angelegt hat (die ID kommt immer aus der eigenen Datenbank).
+ * Zur Sicherheit nur, wenn es wirklich ein Sprachkanal ist. Wirft nur, wenn Discord das Löschen verweigert.
+ * true = gelöscht, false = gab es nicht (mehr) bzw. ist kein Sprachkanal; in beiden Fällen ist nichts mehr zu tun.
+ */
+export async function deleteVoiceChannel(channelId: string) {
+  let ch: { type: number }
+  try {
+    ch = await discordApi('GET', `/channels/${channelId}`)
+  }
+  catch (e) {
+    if (e instanceof DiscordError && (e.status === 404 || e.code === 10003)) return false
+    throw e
+  }
+  if (ch.type !== 2) return false
+  try {
+    await discordApi('DELETE', `/channels/${channelId}`)
+  }
+  catch (e) {
+    if (e instanceof DiscordError && (e.status === 404 || e.code === 10003)) return false
+    throw e
+  }
+  return true
+}
+
+/** Nachricht in einen Kanal; @everyone pingt nur, wenn everyone = true (und der Bot das Recht dazu hat); auf Wunsch mit Knöpfen */
+export async function postChannelMessage(channelId: string, content: string, everyone = false, components?: unknown[]) {
   return (await discordApi<{ id: string }>('POST', `/channels/${channelId}/messages`, {
-    content: content.slice(0, 2000), allowed_mentions: { parse: everyone ? ['everyone'] : [] },
+    content: content.slice(0, 2000), allowed_mentions: { parse: everyone ? ['everyone'] : [] }, ...(components?.length ? { components } : {}),
   })).id
 }
 

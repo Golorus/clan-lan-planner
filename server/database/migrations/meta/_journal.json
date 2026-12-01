@@ -92,6 +92,13 @@
       "when": 1794485035706,
       "tag": "0012_spielrunden",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796164752582,
+      "tag": "0013_sprachkanal",
+      "breakpoints": true
     }
   ]
 }

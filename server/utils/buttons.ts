@@ -2,7 +2,8 @@
  * Discord-Buttons für die Direktnachrichten (Message Components). Knöpfe mit custom_id kommen über
  * /api/discord/interactions zurück und gehen nur, wenn NUXT_DISCORD_PUBLIC_KEY gesetzt ist; sonst gibt es
  * nur den Link zur Seite. custom_id: st:zu|ab:<teilnahme>, bk:<teilnahme>, of:ja|nein:<angebot>, rem:aus:<teilnahme>,
- * fg:ja|nein:<person> (Freigabe neuer Leute), test:knopf|formular (Test-Nachricht aus /orga).
+ * fg:ja|nein:<person> (Freigabe neuer Leute), an:zu|ab:<event> (Knopf unter der Ankündigung im Kanal),
+ * test:knopf|formular (Test-Nachricht aus /orga).
  */
 
 const STYLE = { primary: 1, secondary: 2, success: 3, danger: 4, link: 5 } as const
@@ -57,6 +58,20 @@ export function approvalButtons(personId: number) {
   return [row(action('Annehmen', `fg:ja:${personId}`, STYLE.success), action('Ablehnen', `fg:nein:${personId}`, STYLE.danger))]
 }
 
+/**
+ * Unter der Ankündigung im Kanal: „Bin dabei“ für alle, die den Kanal sehen. Die Antwort sieht nur, wer drückt;
+ * einen Zähler gibt es bewusst nicht. Ohne Interactions nur der Link zum Planner.
+ */
+export function announceButtons(eventId: number) {
+  if (!interactionsEnabled()) return [row(link('Zum Planner', appUrl()))]
+  return [row(action('Bin dabei', `an:zu:${eventId}`, STYLE.success), link('Zum Planner', appUrl()))]
+}
+
+/** Unter der Bestätigung (nur für die Person sichtbar): „Doch nicht“ und zur Platzwahl */
+export function announceUndoButtons(eventId: number) {
+  return [row(link('Platz wählen', appUrl()), action('Doch nicht dabei', `an:ab:${eventId}`, STYLE.secondary))]
+}
+
 /** Test-Nachricht aus /orga: prüft, ob Discord den Planner erreicht (Knopf) und ob Formulare gehen (wie „Ich habe gebucht“) */
 export function testButtons() {
   if (!interactionsEnabled()) return []
@@ -70,6 +85,7 @@ export type ButtonAction =
   | { kind: 'reminders-off', registrationId: number }
   | { kind: 'approval', personId: number, accept: boolean }
   | { kind: 'test', what: 'knopf' | 'formular' }
+  | { kind: 'announce', eventId: number, join: boolean }
 
 /** custom_id eines Knopfs lesen; null bei Unbekanntem */
 export function parseCustomId(id: string): ButtonAction | null {
@@ -83,6 +99,8 @@ export function parseCustomId(id: string): ButtonAction | null {
   if (m) return { kind: 'reminders-off', registrationId: Number(m[1]) }
   m = /^fg:(ja|nein):(\d{1,12})$/.exec(id)
   if (m) return { kind: 'approval', personId: Number(m[2]), accept: m[1] === 'ja' }
+  m = /^an:(zu|ab):(\d{1,12})$/.exec(id)
+  if (m) return { kind: 'announce', eventId: Number(m[2]), join: m[1] === 'zu' }
   m = /^test:(knopf|formular)$/.exec(id)
   if (m) return { kind: 'test', what: m[1] as 'knopf' | 'formular' }
   return null

@@ -52,6 +52,8 @@ export default async function (ctx) {
   check(next.data?.type === 4 && /Runde 2/.test(next.data?.data?.content ?? '') && /1\/2/.test(next.data.data.content), 'voll: „Bin dabei“ macht Runde 2 auf')
   const [dabei2, , ab2] = btnIds(next)
 
+  const endNoVoice = await press(p2, dabei.replace('dabei', 'ende'))
+  check(endNoVoice.data?.data?.flags === 64 && /keinen Sprachkanal/.test(endNoVoice.data.data.content), '„Runde beendet“ ohne Sprachkanal (kein Bot): Hinweis')
   const notCreator = await press(p2, ab)
   check(notCreator.data?.data?.flags === 64 && /nur, wer die Runde aufgemacht hat/.test(notCreator.data.data.content), 'Absagen nur durch den Ersteller')
   const leave = await press(p2, raus)

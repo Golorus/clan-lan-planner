@@ -11,6 +11,10 @@ export const OPEN_AFTER_START_MS = 30 * 60_000
 /** weiter als so weit im Voraus wird keine Runde angesetzt */
 export const MAX_AHEAD_MS = 24 * 60 * 60_000
 export const MAX_PLAYERS = 64
+/** Sprachkanal einer Runde: spätestens so lange nach dem Start löscht der Bot ihn (sonst per „Runde beendet“) */
+export const VOICE_KEEP_MS = 4 * 60 * 60_000
+/** höchstens so viele Sprachkanäle für Runden gleichzeitig */
+export const MAX_VOICE_CHANNELS = 10
 
 /**
  * Zeit aus /spielen zeit:… lesen: leer oder „jetzt“, „in 30 min“, „in 2 h“, „+45“, „20:30“, „20.30“, „20 Uhr“.
@@ -72,6 +76,8 @@ export interface RoundView {
   nextUrl?: string | null
   /** Link zur Runde davor (bei Runde 2, 3 …) */
   prevUrl?: string | null
+  /** eigener Sprachkanal der Runde (vom Bot angelegt), solange es ihn gibt */
+  voiceChannelId?: string | null
 }
 
 const unix = (d: Date) => Math.floor(d.getTime() / 1000)
@@ -92,6 +98,7 @@ export function roundCardText(r: RoundView, now = new Date()) {
     : `<t:${unix(r.startsAt)}:t> (<t:${unix(r.startsAt)}:R>)`
   lines.push(`🕗 ${when} · 👥 ${r.players.length}/${r.maxPlayers}${r.minPlayers ? ` (ab ${r.minPlayers})` : ''} · von <@${r.createdBy}>`)
   if (r.note) lines.push(`📝 ${r.note}`)
+  if (r.voiceChannelId && r.status !== 'abgesagt') lines.push(`🔊 Sprachkanal: <#${r.voiceChannelId}>`)
   lines.push(r.players.length ? `Dabei: ${r.players.map(id => `<@${id}>`).join(', ')}` : 'Noch niemand dabei.')
   if (r.status === 'gestartet') lines.push('▶️ Gestartet. Viel Spaß!')
   else if (r.status === 'offen' && full) lines.push(r.nextUrl ? `✅ Voll. Weiter geht's in der nächsten Runde: ${r.nextUrl}` : '✅ Voll. Wer noch will, macht mit „Bin dabei“ die nächste Runde auf.')
@@ -100,23 +107,34 @@ export function roundCardText(r: RoundView, now = new Date()) {
   return lines.join('\n').slice(0, 2000)
 }
 
-/** custom_id der Knöpfe: sr:dabei|raus|ab:<runde> */
-export type RoundButton = { action: 'dabei' | 'raus' | 'ab', roundId: number }
+/** custom_id der Knöpfe: sr:dabei|raus|ab|ende:<runde> */
+export type RoundButton = { action: 'dabei' | 'raus' | 'ab' | 'ende', roundId: number }
 
 export function parseRoundButton(id: string): RoundButton | null {
-  const m = /^sr:(dabei|raus|ab):(\d{1,12})$/.exec(id)
+  const m = /^sr:(dabei|raus|ab|ende):(\d{1,12})$/.exec(id)
   return m ? { action: m[1] as RoundButton['action'], roundId: Number(m[2]) } : null
 }
 
-/** Knöpfe unter der Karte; nur solange die Runde offen ist */
-export function roundButtons(r: Pick<RoundView, 'id' | 'status' | 'players' | 'maxPlayers'>) {
-  if (r.status !== 'offen') return []
+/**
+ * Knöpfe unter der Karte: solange die Runde offen ist „Bin dabei“, „Raus“, „Absagen“; hat sie einen Sprachkanal,
+ * dazu „Runde beendet“ (löscht ihn), auch noch nach dem Start.
+ */
+export function roundButtons(r: Pick<RoundView, 'id' | 'status' | 'players' | 'maxPlayers' | 'voiceChannelId'>) {
+  const end = { type: 2, style: 2, label: 'Runde beendet', custom_id: `sr:ende:${r.id}` }
+  if (r.status === 'abgesagt') return []
+  if (r.status === 'gestartet') return r.voiceChannelId ? [{ type: 1, components: [end] }] : []
   const full = r.players.length >= r.maxPlayers
   return [{ type: 1, components: [
     { type: 2, style: full ? 1 : 3, label: full ? 'Bin dabei (nächste Runde)' : 'Bin dabei', custom_id: `sr:dabei:${r.id}` },
     { type: 2, style: 2, label: 'Raus', custom_id: `sr:raus:${r.id}` },
     { type: 2, style: 4, label: 'Absagen', custom_id: `sr:ab:${r.id}` },
+    ...(r.voiceChannelId ? [end] : []),
   ] }]
+}
+
+/** Wann der Sprachkanal einer Runde spätestens weg muss */
+export function voiceDue(r: Pick<RoundView, 'status' | 'startsAt'>, now: Date) {
+  return r.status === 'abgesagt' || now.getTime() >= r.startsAt.getTime() + VOICE_KEEP_MS
 }
 
 export interface GameStat { name: string, playedLast: number, playedNow: number, lastPlayedAt: number | null }

@@ -1,8 +1,10 @@
 import { eq } from 'drizzle-orm'
+import type { AnnounceAnswer } from '../../utils/announceJoin'
 import type { CommandOption } from '../../utils/discordCommands'
 
 /**
- * Discord-Interactions: die Knöpfe in unseren Direktnachrichten („Bin dabei“, „Ich habe gebucht“, „Platz annehmen“ …)
+ * Discord-Interactions: die Knöpfe in unseren Direktnachrichten („Bin dabei“, „Ich habe gebucht“, „Platz annehmen“ …),
+ * „Bin dabei“ unter der Ankündigung im Kanal
  * und die Slash-Befehle und Knöpfe der Module.
  * In der Discord-Anwendung unter General Information › Interactions Endpoint URL eintragen (ANLEITUNG-VPS.md).
  * Jede Anfrage ist mit dem Public Key der Anwendung signiert (NUXT_DISCORD_PUBLIC_KEY); ohne gültige Signatur 401.
@@ -83,6 +85,21 @@ export default defineEventHandler(async (event) => {
     if (action.kind === 'test') {
       if (action.what === 'knopf') return done(it.message?.content, '✅ Der Knopf funktioniert: Discord erreicht den Planner.', testButtons())
       return { type: MODAL, data: { custom_id: 'tsm', title: 'Formular testen', components: [seatInputRow('A-81')] } }
+    }
+
+    // „Bin dabei“ unter der Ankündigung im Kanal: Antwort nur für die Person; „Doch nicht dabei“ steht unter dieser Antwort
+    if (action.kind === 'announce') {
+      let r: AnnounceAnswer
+      try {
+        r = await answerAnnouncement(userId, action.eventId, action.join)
+      }
+      catch (e) {
+        if (!(e && typeof e === 'object' && 'statusMessage' in e)) throw e
+        r = { joined: false, text: `ℹ️ ${(e as { statusMessage: string }).statusMessage}` }
+      }
+      const components = r.joined ? announceUndoButtons(action.eventId) : [link('Zum Planner', appUrl())]
+      if (!action.join) return { type: UPDATE_MESSAGE, data: { content: r.text, components } }
+      return { type: MESSAGE, data: { content: r.text, flags: EPHEMERAL, components } }
     }
 
     if (action.kind === 'status') {

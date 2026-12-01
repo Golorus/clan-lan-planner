@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { utcToBerlinLocal } from '../../../shared/utils/eventTime'
 import {
-  gameChoiceLabel, parseRoundButton, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, type RoundView,
+  gameChoiceLabel, parseRoundButton, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, voiceDue, type RoundView,
 } from '../shared/spielrunden'
 
 // Fr 20.11.2026, 19:00 in Berlin (Winterzeit, UTC+1)
@@ -77,6 +77,23 @@ describe('Karte im Kanal', () => {
     expect(parseRoundButton('sr:dabei:7')).toEqual({ action: 'dabei', roundId: 7 })
     expect(parseRoundButton('sr:weg:7')).toBeNull()
     expect(parseRoundButton('st:zu:7')).toBeNull()
+    expect(parseRoundButton('sr:ende:7')).toEqual({ action: 'ende', roundId: 7 })
+  })
+
+  it('Sprachkanal: Link auf der Karte, „Runde beendet“ auch nach dem Start', () => {
+    const v = round({ voiceChannelId: '900' })
+    expect(roundCardText(v, NOW)).toContain('🔊 Sprachkanal: <#900>')
+    expect(roundCardText({ ...v, status: 'abgesagt' }, NOW)).not.toContain('<#900>')
+    expect(roundButtons(v)[0]!.components.map(c => c.custom_id)).toEqual(['sr:dabei:7', 'sr:raus:7', 'sr:ab:7', 'sr:ende:7'])
+    expect(roundButtons({ ...v, status: 'gestartet' })[0]!.components.map(c => c.custom_id)).toEqual(['sr:ende:7'])
+    expect(roundButtons({ ...v, status: 'abgesagt' })).toEqual([])
+  })
+
+  it('Sprachkanal muss weg: abgesagt oder 4 Stunden nach dem Start', () => {
+    const start = new Date('2026-11-20T19:30:00Z')
+    expect(voiceDue({ status: 'offen', startsAt: start }, new Date('2026-11-20T23:29:00Z'))).toBe(false)
+    expect(voiceDue({ status: 'gestartet', startsAt: start }, new Date('2026-11-20T23:30:00Z'))).toBe(true)
+    expect(voiceDue({ status: 'abgesagt', startsAt: start }, NOW)).toBe(true)
   })
 })
 
