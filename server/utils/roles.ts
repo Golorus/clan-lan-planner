@@ -3,14 +3,18 @@ import { resolveRoles, type RoleConfig } from './roleGuard'
 
 /**
  * In /orga gespeicherte Discord-Einstellungen (settings, Schlüssel „discord“): Event-Rolle (leer = aus der .env),
- * Kanal für Ankündigungen, der Text dafür und die zuletzt gewählte Art des Threads samt Kanal.
+ * Kanal für Ankündigungen, der Text dafür, der Thread (an/aus, Kanal) und ob Kontaktpersonen immer hineinkommen.
  */
 export interface DiscordSettings {
   eventRoleId: string | null
   announceChannelId: string | null
   announceBody: string
-  threadMode: 'oeffentlich' | 'privat' | 'keiner'
+  /** privater Thread je Event (Standard) oder keiner */
+  threadMode: 'privat' | 'keiner'
+  /** Kanal für den Thread, z. B. #organisation; null = unter der Ankündigung im Ankündigungskanal */
   threadChannelId: string | null
+  /** Kontaktpersonen immer im Thread (auch ohne Zusage); aus = nur Orga und Zugesagte */
+  threadContacts: boolean
 }
 
 export const DEFAULT_ANNOUNCE = '@everyone {event} steht an: {datum}{ort}! Wer kommt mit? Sagt bis {frist} zu, mit dem Knopf hier oder im Planner, dort sucht ihr euch auch gleich euren Platz aus: {link}'
@@ -23,8 +27,9 @@ export function getDiscordSettings(): DiscordSettings {
     eventRoleId: id(saved.eventRoleId),
     announceChannelId: id(saved.announceChannelId),
     announceBody: typeof saved.announceBody === 'string' && saved.announceBody.trim() ? saved.announceBody : DEFAULT_ANNOUNCE,
-    threadMode: saved.threadMode === 'privat' || saved.threadMode === 'keiner' ? saved.threadMode : 'oeffentlich',
+    threadMode: saved.threadMode === 'keiner' ? 'keiner' : 'privat',
     threadChannelId: id(saved.threadChannelId),
+    threadContacts: saved.threadContacts !== false,
   }
 }
 

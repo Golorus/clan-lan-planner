@@ -4,13 +4,11 @@ import { formatEventRange } from '#shared/utils/eventTime'
 import { threadChanges, type ThreadPlan } from './threadMembers'
 
 /**
- * Ankündigung eines Events im gewählten Kanal (mit @everyone und Knopf „Bin dabei“) und der Thread dazu, je nach Wahl:
- * - öffentlicher Thread mit dem Event-Namen in einem eigenen Kanal (z. B. #organisation in einer Kategorie, die nur die
- *   Event-Rolle sieht): wer ihn sieht, regeln die Kanalrechte, der Bot holt niemanden hinein;
- * - privater Thread unter der Ankündigung: Orga und Kontaktpersonen sind immer drin, dazu alle Zugesagten; Zusage bzw.
- *   Nachrücken holt jemanden hinein, Absage nimmt ihn heraus;
- * - kein Thread.
- * Der Abgleich gilt nur für den privaten Thread des aktuellen Events.
+ * Ankündigung eines Events im gewählten Kanal (mit @everyone und Knopf „Bin dabei“) und der private Thread des Events,
+ * auf Wunsch in einem eigenen Kanal (z. B. #organisation in einer Kategorie nur für die Event-Rolle). Den Thread sehen
+ * nur seine Mitglieder (und wer im Kanal „Threads verwalten“ hat): die Orga, alle Zugesagten genau dieses Events und,
+ * wenn eingestellt, die Kontaktpersonen. Zusage bzw. Nachrücken holt jemanden hinein, Absage nimmt ihn heraus.
+ * Alte Event-Threads bleiben so unter sich. Gilt nur für den Thread des aktuellen Events.
  */
 
 /** Platzhalter der Ankündigung: {event} {datum} {ort} {frist} {countdown} {link} {thread} */
@@ -29,17 +27,17 @@ export function renderAnnouncement(body: string, ev: EventRow, threadId: string 
 
 function currentThread() {
   const ev = currentEvent()
-  return ev?.discordThreadId && !ev.discordThreadPublic && discordConfigured() ? { ev, threadId: ev.discordThreadId } : null
+  return ev?.discordThreadId && discordConfigured() ? { ev, threadId: ev.discordThreadId } : null
 }
 
-/** Orga (Projektleiter und Orga-Rolle) und Kontaktpersonen: gehören immer in den Thread */
+/** Orga (Projektleiter und Orga-Rolle) und, wenn eingestellt, Kontaktpersonen: gehören immer in den Thread */
 async function teamMembers() {
   const team = new Map<string, string>()
   const leader = String(useRuntimeConfig().leaderDiscordId || '').trim()
   if (leader) team.set(leader, 'Projektleitung')
   const { orgaRoleId } = roleConfig()
   if (orgaRoleId) for (const m of await membersWithRole(orgaRoleId)) team.set(m.discordId, m.name)
-  for (const c of useDb().select().from(tables.contacts).all()) team.set(c.discordId, c.nick)
+  if (getDiscordSettings().threadContacts) for (const c of useDb().select().from(tables.contacts).all()) team.set(c.discordId, c.nick)
   return team
 }
 
@@ -89,7 +87,8 @@ export function applyEventThread(eventId: number, changes: RoleChange[]) {
     for (const c of changes) {
       try {
         if (!c.on) {
-          const isContact = useDb().select({ id: tables.contacts.id }).from(tables.contacts).where(eq(tables.contacts.discordId, c.discordId)).get()
+          const isContact = getDiscordSettings().threadContacts
+            && useDb().select({ id: tables.contacts.id }).from(tables.contacts).where(eq(tables.contacts.discordId, c.discordId)).get()
           if (isContact || await isLeader(c.discordId)) continue
         }
         await setThreadMember(cur.threadId, c.discordId, c.on)
@@ -102,20 +101,21 @@ export function applyEventThread(eventId: number, changes: RoleChange[]) {
   })()
 }
 
-export type ThreadMode = 'oeffentlich' | 'privat' | 'keiner'
-
 export interface AnnounceOptions {
   channelId: string
   body: string
-  thread: ThreadMode
-  /** Kanal für den öffentlichen Thread (z. B. #organisation) */
+  /** privat = privater Thread je Event; keiner */
+  thread: 'privat' | 'keiner'
+  /** Kanal für den Thread (z. B. #organisation); fehlt er, im Ankündigungskanal */
   threadChannelId?: string | null
+  /** Kontaktpersonen immer im Thread */
+  threadContacts?: boolean
 }
 
 /**
- * „Ankündigen“: Text mit @everyone in den Kanal, darunter der Knopf „Bin dabei“ (server/utils/announceJoin.ts), dazu
- * der Thread nach Wahl (siehe oben). Der öffentliche Thread entsteht zuerst, damit die Ankündigung ihn verlinken kann
- * ({thread}; fehlt der Platzhalter, hängt eine Zeile mit dem Link an). Nur für das aktuelle Event und nur einmal.
+ * „Ankündigen“: erst den privaten Thread mit dem Event-Namen anlegen (damit die Ankündigung ihn verlinken kann:
+ * Platzhalter {thread}, sonst als letzte Zeile), dann Text mit @everyone und Knopf „Bin dabei“ in den Kanal,
+ * dann Orga, Zugesagte und ggf. Kontaktpersonen in den Thread holen. Nur für das aktuelle Event und nur einmal.
  */
 export async function announceEvent(actor: Pick<Actor, 'discordId' | 'name'>, eventId: number, o: AnnounceOptions) {
   if (!discordConfigured()) throw createError({ statusCode: 500, statusMessage: 'Der Discord-Bot ist nicht eingerichtet (NUXT_DISCORD_BOT_TOKEN, NUXT_DISCORD_GUILD_ID).' })
@@ -123,47 +123,34 @@ export async function announceEvent(actor: Pick<Actor, 'discordId' | 'name'>, ev
   const ev = useDb().select().from(E).where(eq(E.id, eventId)).get()
   if (!ev) throw createError({ statusCode: 404, statusMessage: 'Dieses Event gibt es nicht.' })
   if (!ev.isCurrent) throw createError({ statusCode: 409, statusMessage: 'Erst zum aktuellen Event machen: Knopf und Thread folgen den Zusagen des aktuellen Events.' })
-  if (ev.announceMessageId) throw createError({ statusCode: 409, statusMessage: 'Dieses Event ist schon angekündigt.' })
-  if (o.thread === 'oeffentlich' && !o.threadChannelId) throw createError({ statusCode: 400, statusMessage: 'Bitte den Kanal für den Thread wählen.' })
-  saveDiscordSettings({ announceChannelId: o.channelId, announceBody: o.body, threadMode: o.thread, threadChannelId: o.threadChannelId ?? null })
+  if (ev.announceMessageId || ev.discordThreadId) throw createError({ statusCode: 409, statusMessage: 'Dieses Event ist schon angekündigt.' })
+  const threadChannelId = o.thread === 'privat' ? (o.threadChannelId || o.channelId) : null
+  saveDiscordSettings({ announceChannelId: o.channelId, announceBody: o.body, threadMode: o.thread, threadChannelId: o.threadChannelId ?? null, threadContacts: o.threadContacts ?? true })
 
-  // öffentlicher Thread zuerst, damit die Ankündigung ihn verlinkt
-  let publicThread: string | null = null
-  if (o.thread === 'oeffentlich') {
+  let threadId: string | null = null
+  if (threadChannelId) {
     try {
-      publicThread = await createPublicThread(o.threadChannelId!, ev.name)
-      await postChannelMessage(publicThread, renderAnnouncement('Hier geht es weiter für alle, die bei {event} dabei sind. Zusagen und Platz wählen: {link}', ev))
+      threadId = await createPrivateThread(threadChannelId, ev.name)
+      await postChannelMessage(threadId, renderAnnouncement('Hier geht es weiter für alle, die bei {event} dabei sind. Wer zusagt, kommt automatisch dazu, wer absagt, fliegt raus: {link}', ev))
     }
     catch (e) {
       throw createError({ statusCode: 502, statusMessage: 'Der Thread ließ sich nicht anlegen, nichts angekündigt: ' + channelErrorText(e) })
     }
-    useDb().update(E).set({ discordThreadId: publicThread, discordThreadPublic: true }).where(eq(E.id, ev.id)).run()
+    useDb().update(E).set({ discordThreadId: threadId }).where(eq(E.id, ev.id)).run()
   }
 
-  let content = renderAnnouncement(o.body, ev, publicThread)
-  if (publicThread && !o.body.includes('{thread}')) content += `\nWeiter geht's in <#${publicThread}> (für alle, die dabei sind).`
+  let content = renderAnnouncement(o.body, ev, threadId)
+  if (threadId && !o.body.includes('{thread}')) content += `\nWer zusagt, kommt in den Thread <#${threadId}>.`
   let messageId: string
   try {
     messageId = await postChannelMessage(o.channelId, content, content.includes('@everyone'), announceButtons(ev.id))
   }
   catch (e) {
-    throw createError({ statusCode: 502, statusMessage: (publicThread ? 'Thread angelegt, aber die ' : 'Die ') + 'Ankündigung ist nicht gesendet: ' + channelErrorText(e) })
+    throw createError({ statusCode: 502, statusMessage: (threadId ? 'Thread angelegt, aber die ' : 'Die ') + 'Ankündigung ist nicht gesendet: ' + channelErrorText(e) })
   }
   useDb().update(E).set({ announceChannelId: o.channelId, announceMessageId: messageId }).where(eq(E.id, ev.id)).run()
-  writeLog(useDb(), ev.id, actor, { action: 'angekündigt', detail: { oeffentlich: 'mit öffentlichem Thread', privat: 'mit privatem Thread', keiner: 'ohne Thread' }[o.thread] })
+  writeLog(useDb(), ev.id, actor, { action: 'angekündigt', detail: threadId ? 'mit privatem Thread' : 'ohne Thread' })
   const messageUrl = channelUrl(o.channelId, messageId)
-  if (publicThread) return { messageUrl, threadUrl: channelUrl(publicThread), sync: null }
-  if (o.thread === 'keiner') return { messageUrl, threadUrl: null, sync: null }
-
-  let threadId: string
-  try {
-    threadId = await createPrivateThread(o.channelId, ev.name)
-    await postChannelMessage(threadId, renderAnnouncement('Hier geht es weiter für alle, die bei {event} dabei sind. Wer zusagt, kommt automatisch dazu: {link}', ev))
-  }
-  catch (e) {
-    throw createError({ statusCode: 502, statusMessage: 'Angekündigt, aber der Thread ließ sich nicht anlegen: ' + channelErrorText(e) })
-  }
-  useDb().update(E).set({ discordThreadId: threadId, discordThreadPublic: false }).where(eq(E.id, ev.id)).run()
-  const sync = await syncEventThread(actor)
-  return { messageUrl, threadUrl: channelUrl(threadId), sync }
+  if (!threadId) return { messageUrl, threadUrl: null, sync: null }
+  return { messageUrl, threadUrl: channelUrl(threadId), sync: await syncEventThread(actor) }
 }

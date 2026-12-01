@@ -206,17 +206,10 @@ export async function editChannelMessage(channelId: string, messageId: string, c
   })
 }
 
-/** Privaten Thread im Kanal anlegen: nur Mitglieder sehen ihn, nur Moderatoren laden ein; archiviert erst nach einer Woche Ruhe */
+/** Privaten Thread im Kanal anlegen (ohne Startnachricht): nur Mitglieder sehen ihn (und wer „Threads verwalten“ hat), nur Moderatoren laden ein; archiviert erst nach einer Woche Ruhe */
 export async function createPrivateThread(channelId: string, name: string) {
   return (await discordApi<{ id: string }>('POST', `/channels/${channelId}/threads`, {
     name: name.slice(0, 100), type: 12, invitable: false, auto_archive_duration: 10080,
-  })).id
-}
-
-/** Öffentlichen Thread ohne Startnachricht im Kanal anlegen: sehen kann ihn, wer den Kanal sieht; archiviert erst nach einer Woche Ruhe */
-export async function createPublicThread(channelId: string, name: string) {
-  return (await discordApi<{ id: string }>('POST', `/channels/${channelId}/threads`, {
-    name: name.slice(0, 100), type: 11, auto_archive_duration: 10080,
   })).id
 }
 
@@ -401,7 +394,7 @@ export function channelErrorText(e: unknown) {
     if (e.code === 10003) return 'Den Kanal bzw. Thread gibt es nicht mehr.'
     if (e.code === 10007 || e.code === 10013) return 'Nicht (mehr) auf unserem Discord-Server.'
     if (e.code === 50001) return 'Der Bot sieht den Kanal nicht (Berechtigung „Kanal ansehen“).'
-    if (e.code === 50013 || e.status === 403) return 'Dem Bot fehlt eine Berechtigung im Kanal (Nachrichten senden, @everyone erwähnen, öffentliche bzw. private Threads erstellen, in Threads schreiben, Threads verwalten).'
+    if (e.code === 50013 || e.status === 403) return 'Dem Bot fehlt eine Berechtigung im Kanal (Nachrichten senden, @everyone erwähnen, private Threads erstellen, in Threads schreiben, Threads verwalten).'
     return e.message
   }
   return e instanceof Error ? e.message : String(e)

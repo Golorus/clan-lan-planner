@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Ankündigung in Discord: Kanal wählen, Text anpassen, Thread wählen (öffentlich in eigenem Kanal, privat oder keiner); darunter steht „Bin dabei“ */
+/** Ankündigung in Discord: Kanal wählen, Text anpassen, privaten Event-Thread (Kanal, Kontaktpersonen) oder keinen; darunter steht „Bin dabei“ */
 const props = defineProps<{ eventId: number }>()
 const { eventRoleName } = useBranding()
 const emit = defineEmits<{ done: [{ messageUrl: string, threadUrl: string | null }], cancel: [] }>()
@@ -14,14 +14,15 @@ watch(data, (d) => {
   if (d && !threadChannelId.value) threadChannelId.value = d.threadChannelId ?? ''
 }, { immediate: true })
 
-const thread = ref<'oeffentlich' | 'privat' | 'keiner'>(data.value?.threadMode ?? 'oeffentlich')
+const thread = ref<'privat' | 'keiner'>(data.value?.threadMode ?? 'privat')
 const threadChannelId = ref(data.value?.threadChannelId ?? '')
+const threadContacts = ref(data.value?.threadContacts ?? true)
 const nameOf = (id: string) => data.value?.channels.find(c => c.id === id)?.name ?? ''
 const channelName = computed(() => nameOf(channelId.value))
-const threadText = computed(() => thread.value === 'oeffentlich'
-  ? ` und den Thread in #${nameOf(threadChannelId.value) || '?'} anlegen`
-  : thread.value === 'privat' ? ' und den privaten Thread anlegen' : ' (ohne Thread)')
-const ready = computed(() => !!channelId.value && !!body.value.trim() && (thread.value !== 'oeffentlich' || !!threadChannelId.value))
+const threadText = computed(() => thread.value === 'privat'
+  ? ` und den privaten Thread in #${nameOf(threadChannelId.value || channelId.value) || '?'} anlegen`
+  : ' (ohne Thread)')
+const ready = computed(() => !!channelId.value && !!body.value.trim())
 
 const busy = ref(false)
 const error = ref('')
@@ -31,7 +32,7 @@ async function send() {
   busy.value = true
   error.value = ''
   try {
-    emit('done', await api(`/api/orga/events/${props.eventId}/ankuendigen`, { method: 'POST', body: { channelId: channelId.value, body: body.value, thread: thread.value, threadChannelId: threadChannelId.value || null } }))
+    emit('done', await api(`/api/orga/events/${props.eventId}/ankuendigen`, { method: 'POST', body: { channelId: channelId.value, body: body.value, thread: thread.value, threadChannelId: threadChannelId.value || null, threadContacts: threadContacts.value } }))
   }
   catch (e) {
     error.value = apiError(e)
@@ -70,26 +71,28 @@ async function send() {
       <label class="field">
         <span>Thread</span>
         <select v-model="thread">
-          <option value="oeffentlich">Thread mit dem Event-Namen in einem eigenen Kanal</option>
-          <option value="privat">Privater Thread unter der Ankündigung</option>
+          <option value="privat">Privater Thread mit dem Event-Namen</option>
           <option value="keiner">Kein Thread</option>
         </select>
       </label>
-      <label v-if="thread === 'oeffentlich'" class="field">
-        <span>In welchem Kanal liegt der Thread?</span>
-        <select v-model="threadChannelId">
-          <option value="" disabled>Kanal wählen …</option>
-          <option v-for="c in data.channels" :key="c.id" :value="c.id"># {{ c.name }}</option>
-        </select>
-      </label>
+      <template v-if="thread === 'privat'">
+        <label class="field">
+          <span>In welchem Kanal liegt der Thread?</span>
+          <select v-model="threadChannelId">
+            <option value="">im Ankündigungskanal</option>
+            <option v-for="c in data.channels" :key="c.id" :value="c.id"># {{ c.name }}</option>
+          </select>
+        </label>
+        <label class="small"><input v-model="threadContacts" type="checkbox"> Kontaktpersonen immer im Thread (auch ohne Zusage)</label>
+      </template>
       <p class="muted small">
-        <template v-if="thread === 'oeffentlich'">
-          Z. B. #organisation in einer Kategorie, die nur die {{ eventRoleName }} sieht: Wer zusagt, bekommt die Rolle und sieht damit den Thread, niemand wird einzeln hinzugefügt.
-          Die Ankündigung verlinkt ihn (Platzhalter {thread}, sonst als letzte Zeile). Wer die Rolle nicht hat, z. B. Kontaktpersonen ohne Zusage, sieht ihn nicht.
+        <template v-if="thread === 'privat'">
+          Den Thread sehen nur seine Mitglieder: Orga, wer zusagt (auch beim Nachrücken){{ threadContacts ? ' und alle Kontaktpersonen' : '' }}. Wer absagt, fliegt raus.
+          So bleibt jeder Event-Thread unter den Leuten dieses Events. Wer im Kanal „Threads verwalten“ hat, sieht alle.
+          Die Ankündigung verlinkt ihn (Platzhalter {thread}, sonst als letzte Zeile). Liegt er in einem Kanal, den nur die {{ eventRoleName }} sieht, müssen Kontaktpersonen den Kanal auch sehen dürfen.
         </template>
-        <template v-else-if="thread === 'privat'">Orga und Kontaktpersonen sind immer im Thread, wer zusagt, kommt automatisch dazu, wer absagt, fliegt raus.</template>
         <template v-else>Nur die Ankündigung mit „Bin dabei“.</template>
-        <span v-if="thread !== 'oeffentlich' && body.includes('{thread}')" class="err"> Der Text enthält {thread}, das bleibt dann leer.</span>
+        <span v-if="thread !== 'privat' && body.includes('{thread}')" class="err"> Der Text enthält {thread}, das bleibt dann leer.</span>
       </p>
       <p v-if="error" class="err">{{ error }}</p>
       <div class="row">

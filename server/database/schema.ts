@@ -50,8 +50,6 @@ export const events = sqliteTable('events', {
   announceChannelId: text('announce_channel_id'),
   announceMessageId: text('announce_message_id'),
   discordThreadId: text('discord_thread_id'),
-  /** öffentlicher Thread in einem eigenen Kanal: wer ihn sieht, regeln die Kanalrechte; der Bot holt niemanden hinein */
-  discordThreadPublic: integer('discord_thread_public', { mode: 'boolean' }).notNull().default(false),
   /** Bedarfsabfrage läuft; aus = vorzeitig geschlossen (die Frist demand_until gilt zusätzlich) */
   registrationOpen: integer('registration_open', { mode: 'boolean' }).notNull().default(false),
   /** wann die Bedarfsabfrage von Hand geschlossen wurde; null = noch nie geöffnet oder wieder offen */

@@ -128,7 +128,7 @@ async function createEvent(fields: EventFields) {
         <h2>{{ eventRoleName }} und Thread in Discord</h2>
         <p class="muted small">
           Der Bot gibt diese Rolle allen Zugesagten des aktuellen Events und nimmt sie bei Absage wieder weg. Er fasst keine andere Rolle an.
-          Sie darf weder die Orga-Rolle noch eine Rolle für Einladungen sein. Ist das Event mit privatem Thread angekündigt, hält der Bot auch diesen aktuell:
+          Sie darf weder die Orga-Rolle noch eine Rolle für Einladungen sein. Ist das Event angekündigt, hält der Bot auch den privaten Thread aktuell:
           Orga und Kontaktpersonen immer, dazu alle Zugesagten.
         </p>
         <p v-if="roles?.clash" class="notice err">
@@ -158,7 +158,7 @@ async function createEvent(fields: EventFields) {
               <template v-if="sync.thread.added.length">hinzugefügt {{ sync.thread.added.join(', ') }}. </template>
               <template v-if="sync.thread.removed.length">entfernt {{ sync.thread.removed.join(', ') }}.</template>
               <a v-if="sync.thread.url" :href="sync.thread.url" target="_blank" rel="noopener">öffnen</a></p>
-            <p v-else class="muted">Kein privater Thread zum Abgleichen (Event noch nicht angekündigt, oder der Thread ist öffentlich und folgt der Rolle).</p>
+            <p v-else class="muted">Noch kein Thread: das aktuelle Event unter Events ankündigen.</p>
             <p v-for="e in sync.thread.errors" :key="'t' + e.nick" class="err">{{ e.nick }}: {{ e.error }}</p>
           </div>
         </template>
