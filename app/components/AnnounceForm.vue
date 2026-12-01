@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Ankündigung in #organisation: Kanal wählen, Text anpassen, absenden (der Bot legt dazu den privaten Thread an) */
+/** Ankündigung in Discord: Kanal wählen, Text anpassen, absenden (der Bot legt dazu den privaten Thread an) */
 const props = defineProps<{ eventId: number }>()
 const emit = defineEmits<{ done: [{ messageUrl: string, threadUrl: string }], cancel: [] }>()
 
@@ -7,14 +7,17 @@ const { data } = await useFetch('/api/orga/discord/kanaele', { key: 'orga-kanael
 const channelId = ref(data.value?.channelId ?? '')
 const body = ref(data.value?.body ?? '')
 watch(data, (d) => {
-  if (d && !channelId.value) channelId.value = d.channelId ?? d.channels.find(c => c.name.includes('organisation'))?.id ?? ''
+  // nur den zuletzt genutzten Kanal vorwählen, sonst bewusst wählen lassen (kein Raten nach Kanalnamen)
+  if (d && !channelId.value) channelId.value = d.channelId ?? ''
   if (d && !body.value) body.value = d.body
 }, { immediate: true })
+
+const channelName = computed(() => data.value?.channels.find(c => c.id === channelId.value)?.name ?? '')
 
 const busy = ref(false)
 const error = ref('')
 async function send() {
-  const name = data.value?.channels.find(c => c.id === channelId.value)?.name ?? 'den Kanal'
+  const name = channelName.value || 'den Kanal'
   if (!confirm(`Jetzt in #${name} ankündigen${body.value.includes('@everyone') ? ' (mit @everyone)' : ''} und den privaten Thread anlegen?`)) return
   busy.value = true
   error.value = ''
@@ -36,12 +39,16 @@ async function send() {
     <p v-else-if="data.error" class="notice err">{{ data.error }}</p>
     <template v-else>
       <label class="field">
-        <span>Kanal</span>
+        <span>In welchen Kanal?</span>
         <select v-model="channelId">
-          <option value="" disabled>wählen …</option>
+          <option value="" disabled>Kanal wählen …</option>
           <option v-for="c in data.channels" :key="c.id" :value="c.id"># {{ c.name }}</option>
         </select>
       </label>
+      <p class="muted small">
+        Die Ankündigung lesen alle, die diesen Kanal sehen, z. B. #general für alle auf dem Server.
+        <template v-if="data.channelId && data.channelId === channelId">Vorausgewählt ist der zuletzt genutzte Kanal.</template>
+      </p>
       <label class="field">
         <span>Text</span>
         <textarea v-model="body" maxlength="1800" rows="5" />
@@ -53,7 +60,7 @@ async function send() {
       </p>
       <p v-if="error" class="err">{{ error }}</p>
       <div class="row">
-        <button class="btn primary" :disabled="busy || !channelId || !body.trim()" @click="send">Ankündigen</button>
+        <button class="btn primary" :disabled="busy || !channelId || !body.trim()" @click="send">{{ channelName ? `In #${channelName} ankündigen` : 'Ankündigen' }}</button>
         <button class="btn" type="button" @click="emit('cancel')">Abbrechen</button>
       </div>
     </template>

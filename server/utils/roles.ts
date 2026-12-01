@@ -3,7 +3,7 @@ import { resolveRoles, type RoleConfig } from './roleGuard'
 
 /**
  * In /orga gespeicherte Discord-Einstellungen (settings, Schlüssel „discord“): Event-Rolle (leer = aus der .env),
- * Kanal für Ankündigungen (#organisation) und der Text dafür.
+ * Kanal für Ankündigungen und der Text dafür.
  */
 export interface DiscordSettings { eventRoleId: string | null, announceChannelId: string | null, announceBody: string }
 

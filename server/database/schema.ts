@@ -46,7 +46,7 @@ export const events = sqliteTable('events', {
   description: text('description').notNull().default(''),
   /** Discord-Event (Scheduled Event), das aus diesem Event erzeugt wurde */
   discordEventId: text('discord_event_id'),
-  /** Ankündigung in #organisation (Kanal und Nachricht) und der private Thread dazu */
+  /** Ankündigung im gewählten Kanal (Kanal und Nachricht) und der private Thread dazu */
   announceChannelId: text('announce_channel_id'),
   announceMessageId: text('announce_message_id'),
   discordThreadId: text('discord_thread_id'),

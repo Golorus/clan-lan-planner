@@ -98,7 +98,7 @@ async function discord(id: number) {
             {{ e.discordEventUrl ? 'Discord-Event aktualisieren' : 'Discord-Event erstellen' }}
           </button>
           <a v-if="e.discordEventUrl" class="small" :href="e.discordEventUrl" target="_blank" rel="noopener">In Discord ansehen</a>
-          <button v-if="e.isCurrent && !e.threadUrl" class="btn small discord" :disabled="busy" @click="announcing = announcing === e.id ? null : e.id">In #organisation ankündigen</button>
+          <button v-if="e.isCurrent && !e.threadUrl" class="btn small discord" :disabled="busy" @click="announcing = announcing === e.id ? null : e.id">In Discord ankündigen</button>
           <a v-if="e.announceUrl" class="small" :href="e.announceUrl" target="_blank" rel="noopener">Ankündigung</a>
           <a v-if="e.threadUrl" class="small" :href="e.threadUrl" target="_blank" rel="noopener">Privater Thread</a>
         </div>

@@ -78,7 +78,7 @@ Login und Bot sind **eine** Anwendung. Im [Discord Developer Portal](https://dis
    - **„Create Instant Invite“** (Einladung erstellen): Damit fügt der Bot Leute bei der Registrierung mit ihrer Zustimmung eurem Server hinzu.
    - **„Manage Events“** (Veranstaltungen verwalten): Damit erzeugt der Bot aus einem Event ein Discord-Event.
    - **„Manage Roles“** (Rollen verwalten): Damit gibt der Bot den Zugesagten die Event-Rolle und nimmt sie bei Absage wieder weg.
-   - Für die Ankündigung in #organisation mit privatem Thread: **„View Channels“** (Kanäle ansehen), **„Send Messages“** (Nachrichten senden), **„Mention @everyone, @here, and All Roles“** (@everyone erwähnen), **„Create Private Threads“** (private Threads erstellen), **„Send Messages in Threads“** (Nachrichten in Threads senden) und **„Manage Threads“** (Threads verwalten, zum Herausnehmen bei Absage). Diese kannst du statt serverweit auch nur für #organisation in den Kanal-Berechtigungen der Bot-Rolle setzen.
+   - Für die Ankündigung mit privatem Thread (Kanal wählst du beim Ankündigen, z. B. #general): **„View Channels“** (Kanäle ansehen), **„Send Messages“** (Nachrichten senden), **„Mention @everyone, @here, and All Roles“** (@everyone erwähnen), **„Create Private Threads“** (private Threads erstellen), **„Send Messages in Threads“** (Nachrichten in Threads senden) und **„Manage Threads“** (Threads verwalten, zum Herausnehmen bei Absage). Diese kannst du statt serverweit auch nur für diesen Kanal in den Kanal-Berechtigungen der Bot-Rolle setzen.
 
    Den erzeugten Link öffnen, euren Server wählen und autorisieren. Direkt geht es auch so:
    `https://discord.com/oauth2/authorize?client_id=DEINE-CLIENT-ID&scope=bot&permissions=369635757057`
