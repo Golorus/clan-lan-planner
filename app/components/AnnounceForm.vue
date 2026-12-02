@@ -15,14 +15,16 @@ watch(data, (d) => {
 }, { immediate: true })
 
 const thread = ref<'privat' | 'keiner'>(data.value?.threadMode ?? 'privat')
+/** Kanal des Threads muss bewusst gewählt werden (z. B. #organisation); SAME = im Ankündigungskanal */
+const SAME = 'ankuendigung'
 const threadChannelId = ref(data.value?.threadChannelId ?? '')
 const threadContacts = ref(data.value?.threadContacts ?? true)
 const nameOf = (id: string) => data.value?.channels.find(c => c.id === id)?.name ?? ''
 const channelName = computed(() => nameOf(channelId.value))
 const threadText = computed(() => thread.value === 'privat'
-  ? ` und den privaten Thread in #${nameOf(threadChannelId.value || channelId.value) || '?'} anlegen`
+  ? ` und den privaten Thread in #${nameOf(threadChannelId.value === SAME ? channelId.value : threadChannelId.value) || '?'} anlegen`
   : ' (ohne Thread)')
-const ready = computed(() => !!channelId.value && !!body.value.trim())
+const ready = computed(() => !!channelId.value && !!body.value.trim() && (thread.value === 'keiner' || !!threadChannelId.value))
 
 const busy = ref(false)
 const error = ref('')
@@ -32,7 +34,7 @@ async function send() {
   busy.value = true
   error.value = ''
   try {
-    emit('done', await api(`/api/orga/events/${props.eventId}/ankuendigen`, { method: 'POST', body: { channelId: channelId.value, body: body.value, thread: thread.value, threadChannelId: threadChannelId.value || null, threadContacts: threadContacts.value } }))
+    emit('done', await api(`/api/orga/events/${props.eventId}/ankuendigen`, { method: 'POST', body: { channelId: channelId.value, body: body.value, thread: thread.value, threadChannelId: threadChannelId.value && threadChannelId.value !== SAME ? threadChannelId.value : null, threadContacts: threadContacts.value } }))
   }
   catch (e) {
     error.value = apiError(e)
@@ -79,7 +81,8 @@ async function send() {
         <label class="field">
           <span>In welchem Kanal liegt der Thread?</span>
           <select v-model="threadChannelId">
-            <option value="">im Ankündigungskanal</option>
+            <option value="" disabled>Kanal wählen …</option>
+            <option :value="SAME">unter der Ankündigung (im Ankündigungskanal)</option>
             <option v-for="c in data.channels" :key="c.id" :value="c.id"># {{ c.name }}</option>
           </select>
         </label>
