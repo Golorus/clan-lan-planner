@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import {
   gameChoiceLabel, MAX_AHEAD_MS, MAX_PLAYERS, MAX_VOICE_CHANNELS, OPEN_AFTER_START_MS, parseRoundButton, parseRoundTime, REMIND_BEFORE_MS,
-  remindAtFor, roundButtons, roundCardText, roundTitle, sortGames, voiceDue, type GameStat, type RoundView,
+  remindAtFor, roundButtons, roundCardText, roundTitle, sortGames, voiceChannelName, voiceDue, type GameStat, type RoundView,
 } from '../../shared/spielrunden'
 import type { ButtonPress, CommandInteraction, DiscordCommand } from '../../../../server/utils/discordCommands'
 
@@ -263,7 +263,9 @@ async function openVoice(roundId: number) {
     return
   }
   try {
-    const id = await createVoiceChannel(categoryId, roundTitle(roundView(r)))
+    // Name mit Startzeit, bei Gleichstand hochgezählt: zwei Runden desselben Spiels sind so zu unterscheiden
+    const taken = useDb().select().from(R).where(isNotNull(R.voiceChannelId)).all().map(o => voiceChannelName(roundView(o)))
+    const id = await createVoiceChannel(categoryId, voiceChannelName(roundView(r), taken))
     useDb().update(R).set({ voiceChannelId: id }).where(eq(R.id, r.id)).run()
     // zwischendurch abgesagt? Dann gleich wieder weg
     if (loadRound(r.id)?.status === 'abgesagt') await closeVoice(r.id)

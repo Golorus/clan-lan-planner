@@ -87,6 +87,20 @@ export function roundTitle(r: Pick<RoundView, 'game' | 'mode' | 'number'>) {
   return `${r.game} · ${r.mode}${r.number > 1 ? ` · Runde ${r.number}` : ''}`
 }
 
+/**
+ * Name des Sprachkanals: Titel und Startzeit, z. B. „Dota 2 · 5-Stack · 21:30“, damit zwei Runden desselben Spiels
+ * auseinanderzuhalten sind und man den Kanal der Karte zuordnen kann. Heißt schon ein offener Kanal so (gleiches
+ * Spiel, gleiche Zeit), wird hochgezählt: „… · 21:30 (2)“.
+ */
+export function voiceChannelName(r: Pick<RoundView, 'game' | 'mode' | 'number' | 'startsAt'>, taken: Iterable<string> = []) {
+  const base = `${roundTitle(r)} · ${utcToBerlinLocal(r.startsAt).slice(11, 16)}`.slice(0, 90)
+  const used = new Set(taken)
+  if (!used.has(base)) return base
+  let n = 2
+  while (used.has(`${base} (${n})`)) n++
+  return `${base} (${n})`
+}
+
 /** Text der Karte im Kanal. Erwähnungen zeigen nur Namen; gepingt wird nicht (allowed_mentions leer). */
 export function roundCardText(r: RoundView, now = new Date()) {
   const full = r.players.length >= r.maxPlayers
