@@ -263,7 +263,8 @@ async function openVoice(roundId: number) {
     return
   }
   try {
-    const id = await createVoiceChannel(categoryId, roundTitle(roundView(r)))
+    // Höchstzahl = Plätze der Runde: Discord zeigt am Kanal „belegt / Plätze“ (wer „Mitglieder verschieben“ hat, kommt trotzdem rein)
+    const id = await createVoiceChannel(categoryId, roundTitle(roundView(r)), r.maxPlayers <= 99 ? r.maxPlayers : null)
     useDb().update(R).set({ voiceChannelId: id }).where(eq(R.id, r.id)).run()
     // zwischendurch abgesagt? Dann gleich wieder weg
     if (loadRound(r.id)?.status === 'abgesagt') await closeVoice(r.id)

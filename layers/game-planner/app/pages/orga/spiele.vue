@@ -53,7 +53,7 @@ const saveCategory = () => save({ voiceCategoryId: category.value || null }, voi
     <section class="card">
       <h2>Sprachkanal je Runde</h2>
       <p class="muted small">
-        Ist eine Kategorie gewählt, legt der Bot für jede Runde einen eigenen Sprachkanal mit ihrem Namen an (z. B. „Dota 2 · 5-Stack“),
+        Ist eine Kategorie gewählt, legt der Bot für jede Runde einen eigenen Sprachkanal mit ihrem Namen und ihrer Platzzahl an (z. B. „Dota 2 · 5-Stack“, Discord zeigt „3/5“),
         verlinkt ihn auf der Karte und in der Erinnerung und löscht ihn wieder: mit dem Knopf „Runde beendet“, beim Absagen und
         spätestens 4 Stunden nach dem Start. Er fasst nur Kanäle an, die er selbst angelegt hat, höchstens 10 gleichzeitig.
         Sichtbar sind sie für alle, die die Kategorie sehen. Der Bot braucht in der Kategorie „Kanal ansehen“, „Verbinden“ und
