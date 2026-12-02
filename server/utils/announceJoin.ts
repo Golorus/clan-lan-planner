@@ -1,8 +1,11 @@
 import { and, eq } from 'drizzle-orm'
 
 /**
- * Knopf „Bin dabei“ unter der Ankündigung im Kanal (custom_id an:zu|ab:<event>). Wer drückt, sagt Discord;
- * die Antwort sieht nur diese Person (kein öffentlicher Zähler).
+ * Knöpfe „Bin dabei“ und „Bin nicht dabei“ unter der Ankündigung im Kanal (custom_id an:zu|nein:<event>, dazu
+ * an:ab:<event> = „Doch nicht dabei“ unter der Bestätigung). Wer drückt, sagt Discord; die Antwort sieht nur diese
+ * Person (kein öffentlicher Zähler).
+ * „Bin nicht dabei“ ist bei bekannten Personen eine Absage wie im Planner: raus aus der Bedarfsabfrage, keine
+ * Erinnerungen mehr, Platz, Event-Rolle und Thread weg. Bei Unbekannten wird nichts angelegt.
  * Bekannte Personen (Nick und Kontaktperson stehen im Planner) sagen direkt zu, mit denselben Regeln wie im Planner:
  * Zugang (Clan-Rolle oder Freigabe), Bedarfsabfrage offen, Plätze frei. Die Event-Rolle und der Thread folgen der
  * Zusage wie gewohnt. Neue Personen bekommen den Link zur Anmeldung im Planner, wo sie Nick und Kontaktperson angeben.
@@ -22,8 +25,8 @@ const GATE: Record<string, string> = {
   unknown: 'Discord ist gerade nicht erreichbar, bitte gleich noch einmal drücken.',
 }
 
-/** „Bin dabei“ bzw. „Doch nicht dabei“ aus der Ankündigung */
-export async function answerAnnouncement(discordId: string, eventId: number, join: boolean): Promise<AnnounceAnswer> {
+/** „Bin dabei“ (zu), „Bin nicht dabei“ (nein) bzw. „Doch nicht dabei“ (ab) aus der Ankündigung */
+export async function answerAnnouncement(discordId: string, eventId: number, answer: 'zu' | 'nein' | 'ab'): Promise<AnnounceAnswer> {
   const db = useDb()
   const ev = currentEvent(db)
   if (!ev || ev.id !== eventId) return { joined: false, text: 'ℹ️ Diese Ankündigung ist nicht mehr aktuell. Was gerade ansteht, steht im Planner.' }
@@ -31,10 +34,19 @@ export async function answerAnnouncement(discordId: string, eventId: number, joi
   const R = tables.registrations
   const existing = person ? db.select().from(R).where(and(eq(R.eventId, ev.id), eq(R.personId, person.id))).get() : undefined
 
-  if (!join) {
+  if (answer === 'ab') {
     if (!existing || existing.status !== 'zugesagt') return { joined: false, text: 'ℹ️ Du warst nicht zugesagt.' }
     setStatusByButton(discordId, existing.id, 'abgesagt')
     return { joined: false, text: `❌ Alles klar, du bist für ${ev.name} wieder abgemeldet. Zusagen geht weiter hier oder im Planner.` }
+  }
+
+  if (answer === 'nein') {
+    // Unbekannte: nichts anlegen
+    if (!person) return { joined: false, text: '👍 Okay, danke für die Rückmeldung!' }
+    if (existing?.status === 'abgesagt') return { joined: false, text: `ℹ️ Du hattest für ${ev.name} schon abgesagt.` }
+    const registrationId = existing?.id ?? db.transaction(tx => addParticipation(tx, { discordId, name: person.nick }, person.id))
+    setStatusByButton(discordId, registrationId, 'abgesagt')
+    return { joined: false, text: `❌ Schade! Du bist für ${ev.name} abgemeldet und bekommst dazu keine Erinnerungen mehr. Falls du es dir anders überlegst: einfach „Bin dabei“ drücken oder im Planner zusagen.` }
   }
 
   if (existing?.status === 'zugesagt') return { joined: true, text: `ℹ️ Du bist bei ${ev.name} schon dabei.` }

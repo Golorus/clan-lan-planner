@@ -87,18 +87,18 @@ export default defineEventHandler(async (event) => {
       return { type: MODAL, data: { custom_id: 'tsm', title: 'Formular testen', components: [seatInputRow('A-81')] } }
     }
 
-    // „Bin dabei“ unter der Ankündigung im Kanal: Antwort nur für die Person; „Doch nicht dabei“ steht unter dieser Antwort
+    // „Bin dabei“ / „Bin nicht dabei“ unter der Ankündigung im Kanal: Antwort nur für die Person; „Doch nicht dabei“ steht unter dieser Antwort
     if (action.kind === 'announce') {
       let r: AnnounceAnswer
       try {
-        r = await answerAnnouncement(userId, action.eventId, action.join)
+        r = await answerAnnouncement(userId, action.eventId, action.answer)
       }
       catch (e) {
         if (!(e && typeof e === 'object' && 'statusMessage' in e)) throw e
         r = { joined: false, text: `ℹ️ ${(e as { statusMessage: string }).statusMessage}` }
       }
       const components = r.joined ? announceUndoButtons(action.eventId) : [link('Zum Planner', appUrl())]
-      if (!action.join) return { type: UPDATE_MESSAGE, data: { content: r.text, components } }
+      if (action.answer === 'ab') return { type: UPDATE_MESSAGE, data: { content: r.text, components } }
       return { type: MESSAGE, data: { content: r.text, flags: EPHEMERAL, components } }
     }
 

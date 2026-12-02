@@ -223,10 +223,11 @@ Kontaktpersonen sehen unter `/kontakt` dieselbe Übersicht für ihre Leute, kön
 
 ### Ankündigen mit „Bin dabei“
 
-Unter **Events** auf **In Discord ankündigen**: Kanal wählen (z. B. #general, den alle sehen), Text anpassen, absenden. Unter der Nachricht steht der Knopf **„Bin dabei“** (braucht den Public Key, Schritt 3):
+Unter **Events** auf **In Discord ankündigen**: Kanal wählen (z. B. #general, den alle sehen), Text anpassen, absenden. Unter der Nachricht stehen die Knöpfe **„Bin dabei“** und **„Bin nicht dabei“** (brauchen den Public Key, Schritt 3):
 
 - Wer im Planner schon bekannt ist (Nick und Kontaktperson stehen), sagt damit direkt zu, mit denselben Regeln wie im Planner (Zugang bzw. Freigabe, Bedarfsabfrage offen, Plätze frei). Der Bot gibt die Event-Rolle wie bei jeder Zusage; die Bestätigung hat „Platz wählen“ und „Doch nicht dabei“.
 - Wer neu ist, bekommt den Link zur Anmeldung im Planner (dort Nick, Kontaktperson und ggf. Freigabe).
+- **„Bin nicht dabei“** ist bei bekannten Personen eine Absage wie im Planner: raus aus der Bedarfsabfrage, keine Erinnerungen mehr, Platz, Event-Rolle und Thread weg. Unbekannte bekommen nur ein „Okay“, angelegt wird nichts.
 - Die Antwort sieht nur, wer gedrückt hat. Einen öffentlichen Zähler gibt es nicht.
 
 Dazu gehört ein **privater Thread mit dem Event-Namen**, auf Wunsch in einem eigenen Kanal (z. B. #organisation im Bereich für Zugesagte, nächster Abschnitt), sonst im Ankündigungskanal. Den Thread sehen nur seine Mitglieder: die Orga, alle Zugesagten genau dieses Events (Zusage und Nachrücken holen hinein, Absage nimmt heraus) und, wenn angehakt, alle Kontaktpersonen. So bleibt jeder Event-Thread unter den Leuten dieses Events; wer im Kanal „Threads verwalten“ hat, sieht trotzdem alle. Die Ankündigung verlinkt den Thread (Platzhalter `{thread}`, sonst als letzte Zeile). „Kein Thread“ geht auch.

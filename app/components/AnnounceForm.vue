@@ -65,7 +65,7 @@ async function send() {
       </label>
       <p class="muted small">
         Platzhalter: {event} {datum} {ort} {frist} {countdown} {link} {thread}. Mit „@everyone“ im Text pingt der Bot alle.
-        Unter der Nachricht steht der Knopf „Bin dabei“: Wer schon im Planner bekannt ist, sagt damit direkt zu, Neue bekommen den Link zur Anmeldung. Die Antwort sieht nur, wer drückt.
+        Unter der Nachricht stehen „Bin dabei“ und „Bin nicht dabei“: Wer schon im Planner bekannt ist, sagt damit direkt zu bzw. ab, Neue bekommen zum Mitmachen den Link zur Anmeldung. Die Antwort sieht nur, wer drückt.
         <a v-if="data.defaultBody !== body" href="#" @click.prevent="body = data.defaultBody">Standardtext</a>
       </p>
       <label class="field">
