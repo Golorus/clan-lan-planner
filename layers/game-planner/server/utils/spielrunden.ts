@@ -64,8 +64,12 @@ export function saveGamePlannerSettings(patch: Partial<GamePlannerSettings>) {
   useDb().insert(tables.settings).values({ key: 'gamePlanner', value }).onConflictDoUpdate({ target: tables.settings.key, set: { value } }).run()
 }
 
+/**
+ * Darf der Bot selbst posten und Sprachkanäle anlegen? Sobald er eingerichtet ist, auch im Demo-Betrieb: Die QA-Seite
+ * hat einen eigenen Test-Bot auf einem Test-Server, und ohne ihn ließen sich Spielkanal und Sprachkanäle dort nicht prüfen.
+ */
 function botCanPost() {
-  return discordConfigured() && !demoMode()
+  return discordConfigured()
 }
 
 /** Zugesagt zum aktuellen Event oder Orga */
