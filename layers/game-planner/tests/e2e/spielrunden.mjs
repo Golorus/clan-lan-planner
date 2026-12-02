@@ -74,10 +74,9 @@ export default async function (ctx) {
 
   const list = await interaction({ type: 2, user: { id: p1 }, data: { name: 'spiele', options: [{ name: 'liste', type: 1, options: [] }] } })
   check(list.data?.data?.flags === 64 && /Counter-Strike 2/.test(list.data.data.content) && /Testspiel E2E/.test(list.data.data.content), '/spiele liste: alle Spiele')
-  const edit = (user, ...options) => interaction({ type: 2, user: { id: user }, data: { name: 'spiele', options: [{ name: 'ändern', type: 1, options }] } })
-  check(/nur die Orga/.test((await edit(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('plätze', 4, 4))).data?.data?.content ?? ''), '/spiele ändern: nur Orga')
-  check(/4 Plätze/.test((await edit(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('plätze', 4, 4))).data?.data?.content ?? ''), '/spiele ändern: Orga ändert Plätze')
-  check(/entfernt/.test((await edit(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('plätze', 0, 4))).data?.data?.content ?? ''), '/spiele ändern plätze:0: Modus entfernt')
+  check(/Testspiel E2E/.test((await interaction({ type: 2, user: { id: p1 }, data: { name: 'spiele' } })).data?.data?.content ?? ''), '/spiele ohne Unterbefehl zeigt die Liste')
+  const duell = (await ctx.leader.get('/api/orga/spiele')).data.games.find(g => g.name === 'Testspiel E2E').modes.find(m => m.name === 'Duell')
+  check((await ctx.leader.del(`/api/orga/spiele/modus/${duell.id}`)).status === 200, 'Orga entfernt Modus auf Orga › Spiele')
   const gone = await interaction({ type: 4, user: { id: ORGA }, data: { name: 'spielen', options: [opt('spiel', 'Testspiel', 3, true)] } })
   check(!gone.data?.data?.choices.some(c => c.value === 'Testspiel E2E'), 'Spiel ohne Modus nicht mehr in der Auswahl')
 

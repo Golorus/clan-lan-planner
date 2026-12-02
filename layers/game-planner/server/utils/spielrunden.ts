@@ -17,7 +17,6 @@ import type { ButtonPress, CommandInteraction, DiscordCommand } from '../../../.
 
 const STRING = 3
 const INTEGER = 4
-const SUB = 1
 const MESSAGE = 4
 const UPDATE_MESSAGE = 7
 const EPHEMERAL = 64
@@ -518,7 +517,7 @@ export const spielenCommand: DiscordCommand = {
   name: 'spielen',
   description: 'Eine Spielrunde aufmachen: Spiel, Modus, Uhrzeit (Karte im Spielkanal)',
   options: [
-    { type: STRING, name: 'spiel', description: 'Welches Spiel (neues: einmal mit plätze: angeben)', required: true, autocomplete: true, max_length: 60 },
+    { type: STRING, name: 'spiel', description: 'Welches Spiel (neues einfach eintippen und plätze: angeben)', required: true, autocomplete: true, max_length: 60 },
     { type: STRING, name: 'modus', description: 'z. B. Wingman oder 5-Stack (Plätze merkt sich der Modus)', required: false, autocomplete: true, max_length: 60 },
     { type: STRING, name: 'zeit', description: 'jetzt, 20:30 oder in 30 min (Standard: jetzt)', required: false, max_length: 20 },
     { type: INTEGER, name: 'plätze', description: 'Nur für neue Spiele/Modi oder abweichend für diese Runde', required: false, min_value: 2, max_value: MAX_PLAYERS },
@@ -543,42 +542,13 @@ function gameList() {
   return text
 }
 
-async function handleSpiele(it: CommandInteraction) {
-  const { sub, values, focused } = commandArgs(it.data)
-  if (it.type === 4) return autocomplete(focused, values)
-  if (sub !== 'ändern') return reply(gameList())
-
-  if (!(await isLeader(it.userId))) return reply('Spiele ändern kann nur die Orga. Neue legt jeder mit `/spielen … plätze:` an.')
-  const game = findGame(String(values.spiel ?? ''))
-  if (!game) return reply('Dieses Spiel kenne ich nicht.')
-  const mode = findMode(game.id, String(values.modus ?? ''))
-  if (!mode) return reply(`${game.name} hat diesen Modus nicht.`)
-  const seats = values['plätze'] === undefined ? null : Number(values['plätze'])
-  const min = values.mindestens === undefined ? undefined : Number(values.mindestens)
-  if (seats === 0) {
-    useDb().update(M).set({ archived: true }).where(eq(M.id, mode.id)).run()
-    return reply(`🗑️ ${game.name} · ${mode.name} ist aus der Auswahl entfernt. Gespielte Runden bleiben im Verlauf.`)
-  }
-  const patch: Partial<typeof M.$inferInsert> = { archived: false }
-  if (seats !== null) patch.maxPlayers = seats
-  if (min !== undefined) patch.minPlayers = min || null
-  useDb().update(M).set(patch).where(eq(M.id, mode.id)).run()
-  const m = findMode(game.id, mode.name)!
-  return reply(`✅ ${game.name} · ${m.name}: ${m.maxPlayers} Plätze${m.minPlayers ? `, ab ${m.minPlayers}` : ''}. Gilt für neue Runden.`)
+async function handleSpiele() {
+  return reply(gameList())
 }
 
 export const spieleCommand: DiscordCommand = {
   name: 'spiele',
   description: 'Unsere Spiele mit Modi und was zuletzt gespielt wurde',
-  options: [
-    { type: SUB, name: 'liste', description: 'Alle Spiele, Modi und Plätze (nur für dich sichtbar)' },
-    { type: SUB, name: 'ändern', description: 'Nur Orga: Plätze eines Modus ändern oder ihn entfernen', options: [
-      { type: STRING, name: 'spiel', description: 'Spiel', required: true, autocomplete: true },
-      { type: STRING, name: 'modus', description: 'Modus', required: true, autocomplete: true },
-      { type: INTEGER, name: 'plätze', description: 'Neue Plätze; 0 = Modus aus der Auswahl nehmen', required: false, min_value: 0, max_value: MAX_PLAYERS },
-      { type: INTEGER, name: 'mindestens', description: 'So viele braucht es mindestens; 0 = egal', required: false, min_value: 0, max_value: MAX_PLAYERS },
-    ] },
-  ],
   handle: handleSpiele,
 }
 
