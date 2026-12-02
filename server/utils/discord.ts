@@ -142,9 +142,8 @@ const VOICE_COPY = (1n << 10n) | (1n << 20n) | (1n << 4n)
  * Sprachkanal in einer Kategorie anlegen. Sichtbarkeit wie die Kategorie: deren Berechtigungen für „Kanal ansehen“,
  * „Verbinden“ und „Kanäle verwalten“ werden ausdrücklich übernommen (Discord erlaubt dem Bot nur Rechte, die er in
  * der Kategorie selbst hat; deshalb nur diese drei). Der Bot braucht in der Kategorie genau diese drei Rechte.
- * userLimit (1–99) setzt die Höchstzahl im Kanal; Discord zeigt dann neben dem Namen „belegt / Plätze“ an.
  */
-export async function createVoiceChannel(categoryId: string, name: string, userLimit?: number | null) {
+export async function createVoiceChannel(categoryId: string, name: string) {
   const cat = await discordApi<{ id: string, type: number, permission_overwrites?: Overwrite[] }>('GET', `/channels/${categoryId}`)
   if (cat.type !== 4) throw new DiscordError(400, undefined, 'Die gewählte Kategorie ist keine Kategorie.')
   const permission_overwrites = (cat.permission_overwrites ?? [])
@@ -152,7 +151,6 @@ export async function createVoiceChannel(categoryId: string, name: string, userL
     .filter(o => o.allow !== '0' || o.deny !== '0')
   return (await discordApi<{ id: string }>('POST', `/guilds/${guildId()}/channels`, {
     name: name.slice(0, 100), type: 2, parent_id: categoryId, permission_overwrites,
-    ...(userLimit && userLimit >= 1 ? { user_limit: Math.min(99, Math.floor(userLimit)) } : {}),
   })).id
 }
 
