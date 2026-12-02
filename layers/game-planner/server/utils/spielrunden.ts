@@ -169,6 +169,14 @@ function nextInSeries(r: RoundRow) {
     .orderBy(asc(R.number)).all()
 }
 
+/** Die wievielte nicht abgesagte Runde dieses Spiels auf dieser LAN (nach Anlage-Reihenfolge) */
+function playedCount(r: RoundRow) {
+  return useDb().select({ n: sql<number>`count(*)` }).from(R).where(and(
+    eq(R.gameId, r.gameId), r.eventId == null ? isNull(R.eventId) : eq(R.eventId, r.eventId),
+    ne(R.status, 'abgesagt'), lte(R.id, r.id),
+  )).get()?.n ?? 1
+}
+
 export function roundView(r: RoundRow): RoundView {
   const db = useDb()
   const game = db.select({ name: G.name }).from(G).where(eq(G.id, r.gameId)).get()?.name ?? '?'
@@ -178,7 +186,7 @@ export function roundView(r: RoundRow): RoundView {
     ? db.select().from(R).where(and(sql`coalesce(${R.seriesId}, ${R.id}) = ${r.seriesId ?? r.id}`, eq(R.number, r.number - 1))).get()
     : null
   return {
-    id: r.id, game, mode, number: r.number, startsAt: r.startsAt, maxPlayers: r.maxPlayers, minPlayers: r.minPlayers,
+    id: r.id, game, mode, number: r.number, played: r.status === 'abgesagt' ? undefined : playedCount(r), startsAt: r.startsAt, maxPlayers: r.maxPlayers, minPlayers: r.minPlayers,
     note: r.note, createdBy: r.createdBy, status: r.status, players: playersOf(r.id), nextUrl: messageUrl(next), prevUrl: messageUrl(prev),
     voiceChannelId: r.voiceChannelId,
   }

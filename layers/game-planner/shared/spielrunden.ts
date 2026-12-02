@@ -64,6 +64,8 @@ export interface RoundView {
   game: string
   mode: string
   number: number
+  /** die wievielte Runde dieses Spiels auf dieser LAN (abgesagte zählen nicht), fürs Hochzählen im Titel */
+  played?: number
   startsAt: Date
   maxPlayers: number
   minPlayers: number | null
@@ -82,17 +84,17 @@ export interface RoundView {
 
 const unix = (d: Date) => Math.floor(d.getTime() / 1000)
 
-/** Titelzeile, auch für Erinnerungen: „Counter-Strike 2 · Wingman (2er-Stack) · Runde 2“ */
-export function roundTitle(r: Pick<RoundView, 'game' | 'mode' | 'number'>) {
-  return `${r.game} · ${r.mode}${r.number > 1 ? ` · Runde ${r.number}` : ''}`
+/** Titelzeile, auch für Erinnerungen und Sprachkanal: „Dota 2 #7 · 5-Stack“, bei Folgerunden „… · Runde 2“ */
+export function roundTitle(r: Pick<RoundView, 'game' | 'mode' | 'number' | 'played'>) {
+  return `${r.game}${r.played ? ` #${r.played}` : ''} · ${r.mode}${r.number > 1 ? ` · Runde ${r.number}` : ''}`
 }
 
 /**
- * Name des Sprachkanals: Titel und Startzeit, z. B. „Dota 2 · 5-Stack · 21:30“, damit zwei Runden desselben Spiels
- * auseinanderzuhalten sind und man den Kanal der Karte zuordnen kann. Heißt schon ein offener Kanal so (gleiches
- * Spiel, gleiche Zeit), wird hochgezählt: „… · 21:30 (2)“.
+ * Name des Sprachkanals: Titel mit Zähler und Startzeit, z. B. „Dota 2 #7 · 5-Stack · 21:30“, damit zwei Runden
+ * desselben Spiels auseinanderzuhalten sind und man den Kanal der Karte zuordnen kann. Heißt trotzdem schon ein
+ * offener Kanal so, wird angehängt: „… · 21:30 (2)“.
  */
-export function voiceChannelName(r: Pick<RoundView, 'game' | 'mode' | 'number' | 'startsAt'>, taken: Iterable<string> = []) {
+export function voiceChannelName(r: Pick<RoundView, 'game' | 'mode' | 'number' | 'played' | 'startsAt'>, taken: Iterable<string> = []) {
   const base = `${roundTitle(r)} · ${utcToBerlinLocal(r.startsAt).slice(11, 16)}`.slice(0, 90)
   const used = new Set(taken)
   if (!used.has(base)) return base

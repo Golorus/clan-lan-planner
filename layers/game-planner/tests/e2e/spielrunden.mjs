@@ -67,7 +67,7 @@ export default async function (ctx) {
   check(!!dabei2, 'Runde 2 hat eigene Knöpfe')
 
   const created = await spielen(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('plätze', 2, 4), opt('notiz', 'nur Spaß'))
-  check(created.data?.type === 4 && /Testspiel E2E · Duell/.test(created.data.data.content) && /nur Spaß/.test(created.data.data.content), 'neues Spiel mit Plätzen angelegt')
+  check(created.data?.type === 4 && /Testspiel E2E #1 · Duell/.test(created.data.data.content) && /nur Spaß/.test(created.data.data.content), 'neues Spiel mit Plätzen angelegt')
   const remembered = await interaction({ type: 4, user: { id: ORGA }, data: { name: 'spielen', options: [opt('spiel', 'Testspiel E2E'), opt('modus', '', 3, true)] } })
   check(remembered.data?.data?.choices.some(c => c.value === 'Duell' && /2 Plätze/.test(c.name)), 'Plätze des neuen Modus gemerkt')
   await press(ORGA, btnIds(created)[2], '800000000000000003')

@@ -121,6 +121,10 @@ describe('Name des Sprachkanals', () => {
     expect(voiceChannelName(r, ['Dota 2 · 5-Stack · 21:30'])).toBe('Dota 2 · 5-Stack · 21:30 (2)')
     expect(voiceChannelName(r, ['Dota 2 · 5-Stack · 21:30', 'Dota 2 · 5-Stack · 21:30 (2)'])).toBe('Dota 2 · 5-Stack · 21:30 (3)')
   })
+  it('zählt die Runden des Spiels auf der LAN hoch', () => {
+    expect(voiceChannelName({ ...r, played: 7 })).toBe('Dota 2 #7 · 5-Stack · 21:30')
+    expect(roundCardText({ ...round({ number: 2 }), played: 3 }, NOW)).toContain('**Counter-Strike 2 #3 · Wingman (2er-Stack) · Runde 2**')
+  })
   it('andere Startzeit ist schon unterscheidbar', () => {
     expect(voiceChannelName({ ...r, startsAt: '2026-11-20T21:00:00Z' }, ['Dota 2 · 5-Stack · 21:30'])).toBe('Dota 2 · 5-Stack · 22:00')
   })
