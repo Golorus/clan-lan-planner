@@ -98,6 +98,75 @@ function findMode(gameId: number, name: string) {
   return useDb().select().from(M).where(eq(M.gameId, gameId)).all().find(m => same(m.name, name)) ?? null
 }
 
+// ── Spieleliste pflegen (Orga-Seite) ──
+
+const fail = (statusMessage: string, statusCode = 400) => createError({ statusCode, statusMessage })
+const cleanName = (s: string) => norm(s).slice(0, 60)
+
+function checkSeats(max: number, min: number | null) {
+  if (!Number.isInteger(max) || max < 1 || max > MAX_PLAYERS) throw fail(`Plätze: 1 bis ${MAX_PLAYERS}.`)
+  if (min !== null && (!Number.isInteger(min) || min < 1 || min > max)) throw fail('„Ab“ muss zwischen 1 und den Plätzen liegen.')
+}
+
+/** Alle Spiele mit ihren aktiven Modi, auch Spiele ohne Modus (zum Ergänzen) */
+export function gameCatalog() {
+  const db = useDb()
+  const modes = db.select().from(M).where(eq(M.archived, false)).orderBy(asc(M.maxPlayers), asc(M.name)).all()
+  return db.select().from(G).all()
+    .map(g => ({ id: g.id, name: g.name, modes: modes.filter(m => m.gameId === g.id).map(m => ({ id: m.id, name: m.name, max: m.maxPlayers, min: m.minPlayers })) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+}
+
+/** Spiel umbenennen; ein anderes Spiel mit dem Namen darf es nicht geben */
+export function renameGame(id: number, name: string) {
+  const db = useDb()
+  const n = cleanName(name)
+  if (!n) throw fail('Name fehlt.')
+  if (!db.select().from(G).where(eq(G.id, id)).get()) throw fail('Spiel nicht gefunden.', 404)
+  const other = findGame(n)
+  if (other && other.id !== id) throw fail(`„${other.name}“ gibt es schon.`, 409)
+  db.update(G).set({ name: n }).where(eq(G.id, id)).run()
+}
+
+/**
+ * Modus hinzufügen. Ein unbekanntes Spiel wird dabei angelegt. Gab es den Modus schon (auch entfernt), wird er
+ * mit den neuen Plätzen zurückgeholt, statt doppelt angelegt.
+ */
+export function addMode(o: { game: string, name: string, max: number, min: number | null }, by: string | null) {
+  const gameName = cleanName(o.game)
+  const name = cleanName(o.name)
+  if (!gameName || !name) throw fail('Spiel und Modus brauchen einen Namen.')
+  checkSeats(o.max, o.min)
+  const db = useDb()
+  return db.transaction((tx) => {
+    const game = findGame(gameName) ?? tx.insert(G).values({ name: gameName, createdBy: by, createdAt: new Date() }).returning().get()
+    const old = findMode(game.id, name)
+    if (old && !old.archived) throw fail(`${game.name} hat „${old.name}“ schon.`, 409)
+    if (old) tx.update(M).set({ archived: false, maxPlayers: o.max, minPlayers: o.min }).where(eq(M.id, old.id)).run()
+    else tx.insert(M).values({ gameId: game.id, name, maxPlayers: o.max, minPlayers: o.min }).run()
+    return game.id
+  })
+}
+
+/** Modus umbenennen und Plätze ändern; gilt für neue Runden */
+export function updateMode(id: number, o: { name: string, max: number, min: number | null }) {
+  const db = useDb()
+  const mode = db.select().from(M).where(eq(M.id, id)).get()
+  if (!mode || mode.archived) throw fail('Modus nicht gefunden.', 404)
+  const name = cleanName(o.name)
+  if (!name) throw fail('Name fehlt.')
+  checkSeats(o.max, o.min)
+  const other = findMode(mode.gameId, name)
+  if (other && other.id !== id) throw fail(`„${other.name}“ gibt es bei diesem Spiel schon${other.archived ? ' (entfernt; neu hinzufügen holt ihn zurück)' : ''}.`, 409)
+  db.update(M).set({ name, maxPlayers: o.max, minPlayers: o.min }).where(eq(M.id, id)).run()
+}
+
+/** Modus aus der Auswahl nehmen; gespielte Runden bleiben im Verlauf */
+export function removeMode(id: number) {
+  const r = useDb().update(M).set({ archived: true }).where(eq(M.id, id)).run()
+  if (!r.changes) throw fail('Modus nicht gefunden.', 404)
+}
+
 /** Das Event „letztes Mal“: das jüngste andere Event, in dem schon gespielt wurde */
 function lastEventId(currentId: number | null) {
   const row = useDb().select({ id: tables.events.id }).from(tables.events)

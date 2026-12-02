@@ -1,4 +1,4 @@
-/** /orga › Spiele: Spielkanal und Kategorie für Sprachkanäle (mit Auswahl) und die Spieleliste mit Modi und wie oft gespielt */
+/** /orga › Spiele: Spielkanal und Kategorie für Sprachkanäle (mit Auswahl) und die Spieleliste mit Modi (bearbeitbar) und wie oft gespielt */
 export default defineEventHandler(async (event) => {
   await requireLeader(event)
   let channels: { id: string, name: string }[] = []
@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
     playChannelId: playChannelId(),
     voiceCategoryId: voiceCategoryId(),
     lastEventName,
-    games: games.map(g => ({ name: g.name, playedNow: g.playedNow, playedLast: g.playedLast, modes: g.modes.map(m => ({ name: m.name, max: m.maxPlayers, min: m.minPlayers })) })),
+    games: gameCatalog(),
+    played: Object.fromEntries(games.map(g => [g.id, { now: g.playedNow, last: g.playedLast }])) as Record<number, { now: number, last: number }>,
   }
 })
