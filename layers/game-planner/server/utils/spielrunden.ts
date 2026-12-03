@@ -57,7 +57,7 @@ export function voiceCategoryId(): string | null {
   return settings().voiceCategoryId
 }
 
-export function saveGamePlannerSettings(patch: Partial<GamePlannerSettings>) {
+export function saveGamePlannerSettings(patch: Partial<GamePlannerSettings & { seeded: string[] }>) {
   const row = useDb().select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
   const value = JSON.stringify({ ...(row ? JSON.parse(row.value) as object : {}), ...patch })
   useDb().insert(tables.settings).values({ key: 'gamePlanner', value }).onConflictDoUpdate({ target: tables.settings.key, set: { value } }).run()
@@ -198,24 +198,36 @@ export function gameStats() {
   return { games: sortGames(out), lastEventName: last ? db.select({ name: tables.events.name }).from(tables.events).where(eq(tables.events.id, last)).get()?.name ?? null : null }
 }
 
-/** Spiele aus runtimeConfig.gamesSeed anlegen, die es noch nicht gibt; Bestehendes bleibt unangetastet */
+/**
+ * Spiele aus runtimeConfig.gamesSeed anlegen, die es noch nicht gibt; Bestehendes bleibt unangetastet. Jeder
+ * Seed-Name wird nur einmal angelegt (gemerkt in settings gamePlanner.seeded): Benennt die Orga „Dota 2“ in
+ * Orga › Spiele um, kommt es beim nächsten Start nicht als zweites Spiel zurück.
+ */
 export function seedGames() {
   const seed = useRuntimeConfig().gamesSeed as { name?: unknown, modes?: { name?: unknown, max?: unknown, min?: unknown }[] }[] | undefined
   if (!Array.isArray(seed)) return 0
   const db = useDb()
+  const row = db.select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
+  const saved = row ? JSON.parse(row.value) as { seeded?: unknown } : {}
+  const seeded = new Set(Array.isArray(saved.seeded) ? saved.seeded.filter((x): x is string => typeof x === 'string') : [])
+  const key = (n: string) => norm(n).toLocaleLowerCase('de')
+  const before = seeded.size
   let added = 0
   for (const g of seed) {
     const name = norm(String(g?.name ?? '')).slice(0, 60)
     const modes = (Array.isArray(g?.modes) ? g.modes : [])
       .map(m => ({ name: norm(String(m?.name ?? '')).slice(0, 60), max: Number(m?.max), min: m?.min === undefined ? null : Number(m.min) }))
       .filter(m => m.name && Number.isInteger(m.max) && m.max >= 1 && m.max <= MAX_PLAYERS)
-    if (!name || !modes.length || findGame(name)) continue
+    if (!name || !modes.length || seeded.has(key(name))) continue
+    seeded.add(key(name))
+    if (findGame(name)) continue
     db.transaction((tx) => {
       const row = tx.insert(G).values({ name, createdAt: new Date() }).returning().get()
       for (const m of modes) tx.insert(M).values({ gameId: row.id, name: m.name, maxPlayers: m.max, minPlayers: m.min && Number.isInteger(m.min) && m.min > 0 ? Math.min(m.min, m.max) : null }).run()
     })
     added++
   }
+  if (seeded.size !== before) saveGamePlannerSettings({ seeded: [...seeded] })
   return added
 }
 
