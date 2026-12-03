@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { utcToBerlinLocal } from '../../../shared/utils/eventTime'
 import {
-  gameChoiceLabel, parseRoundButton, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, type RoundView,
+  gameChoiceLabel, parseRoundButton, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, voiceChannelName, voiceDue, type RoundView,
 } from '../shared/spielrunden'
 
 // Fr 20.11.2026, 19:00 in Berlin (Winterzeit, UTC+1)
@@ -77,6 +77,23 @@ describe('Karte im Kanal', () => {
     expect(parseRoundButton('sr:dabei:7')).toEqual({ action: 'dabei', roundId: 7 })
     expect(parseRoundButton('sr:weg:7')).toBeNull()
     expect(parseRoundButton('st:zu:7')).toBeNull()
+    expect(parseRoundButton('sr:ende:7')).toEqual({ action: 'ende', roundId: 7 })
+  })
+
+  it('Sprachkanal: Link auf der Karte, „Runde beendet“ auch nach dem Start', () => {
+    const v = round({ voiceChannelId: '900' })
+    expect(roundCardText(v, NOW)).toContain('🔊 Sprachkanal: <#900>')
+    expect(roundCardText({ ...v, status: 'abgesagt' }, NOW)).not.toContain('<#900>')
+    expect(roundButtons(v)[0]!.components.map(c => c.custom_id)).toEqual(['sr:dabei:7', 'sr:raus:7', 'sr:ab:7', 'sr:ende:7'])
+    expect(roundButtons({ ...v, status: 'gestartet' })[0]!.components.map(c => c.custom_id)).toEqual(['sr:ende:7'])
+    expect(roundButtons({ ...v, status: 'abgesagt' })).toEqual([])
+  })
+
+  it('Sprachkanal muss weg: abgesagt oder 4 Stunden nach dem Start', () => {
+    const start = new Date('2026-11-20T19:30:00Z')
+    expect(voiceDue({ status: 'offen', startsAt: start }, new Date('2026-11-20T23:29:00Z'))).toBe(false)
+    expect(voiceDue({ status: 'gestartet', startsAt: start }, new Date('2026-11-20T23:30:00Z'))).toBe(true)
+    expect(voiceDue({ status: 'abgesagt', startsAt: start }, NOW)).toBe(true)
   })
 })
 
@@ -92,5 +109,23 @@ describe('Spiele in der Auswahl', () => {
     expect(list.map(g => g.name)).toEqual(['Dota 2', 'Counter-Strike 2', 'Rocket League', 'Age of Empires II', 'Zork'])
     expect(gameChoiceLabel(list[0]!)).toBe('Dota 2 · diesmal 1×, letztes Mal 3×')
     expect(gameChoiceLabel(list[3]!)).toBe('Age of Empires II')
+  })
+})
+
+describe('Name des Sprachkanals', () => {
+  const r = { game: 'Dota 2', mode: '5-Stack', number: 1, startsAt: '2026-11-20T20:30:00Z' }
+  it('enthält Spiel, Modus und Startzeit (Berlin)', () => {
+    expect(voiceChannelName(r)).toBe('Dota 2 · 5-Stack · 21:30')
+  })
+  it('zählt bei gleichem Spiel und gleicher Zeit hoch', () => {
+    expect(voiceChannelName(r, ['Dota 2 · 5-Stack · 21:30'])).toBe('Dota 2 · 5-Stack · 21:30 (2)')
+    expect(voiceChannelName(r, ['Dota 2 · 5-Stack · 21:30', 'Dota 2 · 5-Stack · 21:30 (2)'])).toBe('Dota 2 · 5-Stack · 21:30 (3)')
+  })
+  it('zählt die Runden des Spiels auf der LAN hoch', () => {
+    expect(voiceChannelName({ ...r, played: 7 })).toBe('Dota 2 #7 · 5-Stack · 21:30')
+    expect(roundCardText({ ...round({ number: 2 }), played: 3 }, NOW)).toContain('**Counter-Strike 2 #3 · Wingman (2er-Stack) · Runde 2**')
+  })
+  it('andere Startzeit ist schon unterscheidbar', () => {
+    expect(voiceChannelName({ ...r, startsAt: '2026-11-20T21:00:00Z' }, ['Dota 2 · 5-Stack · 21:30'])).toBe('Dota 2 · 5-Stack · 22:00')
   })
 })

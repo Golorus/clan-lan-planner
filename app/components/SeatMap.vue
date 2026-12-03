@@ -104,6 +104,7 @@ function tipText(p: MapPerson) {
 
 function pick(e: Event, p: MapPerson) {
   if (props.busy) return
+  offer.value = null
   if (props.marking) {
     if (p.seat) emit('mark', p.seat, (e as MouseEvent).shiftKey)
     return
@@ -147,18 +148,51 @@ function onDragOver(e: DragEvent) {
   if (dragging.value !== null) e.preventDefault()
 }
 
+// ── Erst den Platz antippen: freier Platz → Fenster „Hier sitzen“ (am Handy ohne Scrollen und Ziehen) ──
+const offer = ref<string | null>(null)
+/** So viele verschiebbare Leute mit Platz bietet das Fenster noch zum Umziehen an (Kontaktperson ja, Orga mit allen nein) */
+const MOVE_OFFER_MAX = 15
+/** Wer auf diesen Platz darf: zuerst man selbst, dann Leute ohne Platz, dann (bei überschaubarer Zahl) Leute zum Umziehen */
+const candidates = computed(() => {
+  const seat = offer.value
+  if (!seat) return []
+  if (props.limitToArea && !inArea(seat)) return []
+  const mov = props.people.filter(p => p.seat !== seat && props.movable(p))
+  const seated = mov.filter(p => p.seat && p.id !== props.mine)
+  const list = mov.filter(p => p.id === props.mine || !p.seat || seated.length <= MOVE_OFFER_MAX)
+  const rank = (p: MapPerson) => (p.id === props.mine ? 0 : p.seat ? 2 : 1)
+  return list.filter(p => fitsSeat(props.rows, holders.value, p, seat).ok)
+    .sort((a, b) => rank(a) - rank(b) || a.nick.localeCompare(b.nick, 'de'))
+})
+function offerLabel(p: MapPerson) {
+  const who = p.id === props.mine ? 'Ich' : p.nick
+  return p.seat ? `${who}: umziehen von ${p.seat}` : `${who}: hier sitzen`
+}
+function take(p: MapPerson) {
+  const seat = offer.value
+  offer.value = null
+  if (seat && !props.busy) emit('move', p.id, seat)
+}
+
 function clickSeat(seat: string, e?: MouseEvent) {
   if (props.marking) {
     emit('mark', seat, !!e?.shiftKey)
     return
   }
-  if (selected.value !== null) drop(seat)
-  else hideTip()
+  if (selected.value !== null) {
+    drop(seat)
+    return
+  }
+  hideTip()
+  // nur, wenn der Betrachter überhaupt jemanden setzen darf (nicht angemeldet: nichts)
+  const free = !personAt(seat) && !heldSet.value.has(seat) && props.people.some(p => props.movable(p))
+  offer.value = free && offer.value !== seat ? seat : null
 }
 
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     hideTip()
+    offer.value = null
     if (selected.value !== null) {
       selected.value = null
       emit('select', null)
@@ -252,7 +286,7 @@ function onWheel(e: WheelEvent) {
   zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1)
 }
 
-defineExpose({ clearSelection: () => (selected.value = null) })
+defineExpose({ clearSelection: () => { selected.value = null; offer.value = null } })
 </script>
 
 <template>
@@ -296,7 +330,7 @@ defineExpose({ clearSelection: () => (selected.value = null) })
                       :class="[side, hint(seatId), {
                         taken: !!personAt(seatId), held: heldSet.has(seatId), mine: personAt(seatId)?.id === mine,
                         open: !personAt(seatId) && !heldSet.has(seatId) && (!limitToArea || inArea(seatId)),
-                        'in-area': inArea(seatId), outside: limitToArea && !inArea(seatId), marking,
+                        'in-area': inArea(seatId), outside: limitToArea && !inArea(seatId), marking, offered: offer === seatId,
                       }]"
                       :data-seat="seatId"
                       :style="seatStyle(seatId)"
@@ -340,6 +374,30 @@ defineExpose({ clearSelection: () => (selected.value = null) })
         <div v-if="back(row)" class="carpet back">Teppich</div>
       </div>
       </template>
+    </div>
+
+    <div v-if="offer" class="offer" role="dialog" :aria-label="`Platz ${offer}`">
+      <div class="offer-head">
+        <strong>Platz {{ offer }}</strong>
+        <button class="btn small" aria-label="Schließen" @click="offer = null">✕</button>
+      </div>
+      <div v-if="candidates.length" class="offer-list">
+        <button
+          v-for="p in candidates"
+          :key="p.id"
+          class="btn offer-btn"
+          :class="{ primary: p.id === mine }"
+          :disabled="busy"
+          @click="take(p)"
+        >
+          <span class="avatar small-av" :style="{ '--c': color(p) }">
+            <img v-if="p.avatar" :src="p.avatar" alt="" loading="lazy" draggable="false">
+            <span class="ini" :class="{ over: p.avatar }">{{ initials(p.nick) }}</span>
+          </span>
+          {{ offerLabel(p) }}{{ p.double ? ' (doppelt)' : '' }}
+        </button>
+      </div>
+      <p v-else class="muted small">Hier kannst du gerade niemanden hinsetzen{{ limitToArea && !inArea(offer) ? ' (außerhalb unseres Bereichs)' : '' }}.</p>
     </div>
 
     <div v-if="tip" class="tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" role="tooltip">
@@ -460,4 +518,15 @@ defineExpose({ clearSelection: () => (selected.value = null) })
   border: 2px dashed var(--border);
 }
 .pool.target { border-color: var(--accent); cursor: pointer; }
+.seat.open { cursor: pointer; }
+.seat.offered { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 1; }
+/* Fenster „Platz … nehmen“: unten am Bildschirm, damit es am Handy ohne Scrollen erreichbar ist */
+.offer {
+  position: fixed; z-index: 30; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(420px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--border); box-shadow: 0 8px 28px rgb(0 0 0 / .28);
+}
+.offer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.offer-list { display: grid; gap: 6px; max-height: 45vh; overflow: auto; }
+.offer-btn { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-align: left; width: 100%; }
 </style>

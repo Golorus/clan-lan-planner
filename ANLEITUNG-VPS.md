@@ -78,10 +78,11 @@ Login und Bot sind **eine** Anwendung. Im [Discord Developer Portal](https://dis
    - **„Create Instant Invite“** (Einladung erstellen): Damit fügt der Bot Leute bei der Registrierung mit ihrer Zustimmung eurem Server hinzu.
    - **„Manage Events“** (Veranstaltungen verwalten): Damit erzeugt der Bot aus einem Event ein Discord-Event.
    - **„Manage Roles“** (Rollen verwalten): Damit gibt der Bot den Zugesagten die Event-Rolle und nimmt sie bei Absage wieder weg.
-   - Für die Ankündigung mit privatem Thread (Kanal wählst du beim Ankündigen, z. B. #general): **„View Channels“** (Kanäle ansehen), **„Send Messages“** (Nachrichten senden), **„Mention @everyone, @here, and All Roles“** (@everyone erwähnen), **„Create Private Threads“** (private Threads erstellen), **„Send Messages in Threads“** (Nachrichten in Threads senden) und **„Manage Threads“** (Threads verwalten, zum Herausnehmen bei Absage). Diese kannst du statt serverweit auch nur für diesen Kanal in den Kanal-Berechtigungen der Bot-Rolle setzen.
+   - Für die Ankündigung (Kanal wählst du beim Ankündigen, z. B. #general): **„View Channels“** (Kanäle ansehen), **„Send Messages“** (Nachrichten senden) und **„Mention @everyone, @here, and All Roles“** (@everyone erwähnen). Für den privaten Event-Thread im Kanal des Threads (z. B. #organisation): **„Create Private Threads“** (private Threads erstellen), **„Send Messages in Threads“** (Nachrichten in Threads senden) und **„Manage Threads“** (Threads verwalten, zum Herausnehmen bei Absage). Für den Spielkanal (#spielrunden) zusätzlich **„Read Message History“** (Nachrichtenverlauf lesen, die Erinnerung antwortet auf die Karte), für die Sprachkanäle **„Connect“** (Verbinden). Diese kannst du statt serverweit auch nur in den betroffenen Kanälen für die Bot-Rolle setzen.
+   - **Nicht** serverweit: „Manage Channels“ (Kanäle verwalten) für die Sprachkanäle der Spielrunden. Das gibst du nur in einer Kategorie, siehe [Bereich für Zugesagte](#bereich-für-zugesagte-kategorie-spielrunden-sprachkanäle).
 
    Den erzeugten Link öffnen, euren Server wählen und autorisieren. Direkt geht es auch so:
-   `https://discord.com/oauth2/authorize?client_id=DEINE-CLIENT-ID&scope=bot&permissions=369635757057`
+   `https://discord.com/oauth2/authorize?client_id=DEINE-CLIENT-ID&scope=bot&permissions=369636871169`
 
    Ist der Bot schon auf dem Server, kannst du den Link einfach erneut öffnen. Alternativ gibst du der Bot-Rolle in Discord unter *Servereinstellungen → Rollen* die fehlenden Berechtigungen.
 5. **Rollenreihenfolge** in Discord unter *Servereinstellungen → Rollen*, von unten nach oben:
@@ -219,6 +220,38 @@ Die Schritte:
 7. **Info-Nachricht**: Wer zusagt, bekommt automatisch eine Direktnachricht mit Event, Platz und Link zur App. Alle Texte der automatischen Nachrichten änderst du unter **Nachrichten**.
 
 Kontaktpersonen sehen unter `/kontakt` dieselbe Übersicht für ihre Leute, können sie erinnern und den Buchungsstatus setzen; bei Absagen und beim Nachrücken bekommen sie eine Nachricht. Teilnahmen bleiben auch nach dem Event erhalten. Jeder kann seine Daten auf der Startseite unter *Meine Daten* selbst löschen und dort auch Erinnerungen abbestellen.
+
+### Ankündigen mit „Bin dabei“
+
+Unter **Events** auf **In Discord ankündigen**: Kanal wählen (z. B. #general, den alle sehen), Text anpassen, absenden. Unter der Nachricht stehen die Knöpfe **„Bin dabei“** und **„Bin nicht dabei“** (brauchen den Public Key, Schritt 3):
+
+- Wer im Planner schon bekannt ist (Nick und Kontaktperson stehen), sagt damit direkt zu, mit denselben Regeln wie im Planner (Zugang bzw. Freigabe, Bedarfsabfrage offen, Plätze frei). Der Bot gibt die Event-Rolle wie bei jeder Zusage; die Bestätigung hat „Platz wählen“ und „Doch nicht dabei“.
+- Wer neu ist, bekommt den Link zur Anmeldung im Planner (dort Nick, Kontaktperson und ggf. Freigabe).
+- **„Bin nicht dabei“** ist bei bekannten Personen eine Absage wie im Planner: raus aus der Bedarfsabfrage, keine Erinnerungen mehr, Platz, Event-Rolle und Thread weg. Unbekannte bekommen nur ein „Okay“, angelegt wird nichts.
+- Die Antwort sieht nur, wer gedrückt hat. Einen öffentlichen Zähler gibt es nicht.
+
+Dazu gehört ein **privater Thread mit dem Event-Namen**, auf Wunsch in einem eigenen Kanal (z. B. #organisation im Bereich für Zugesagte, nächster Abschnitt), sonst im Ankündigungskanal. Den Thread sehen nur seine Mitglieder: die Orga, alle Zugesagten genau dieses Events (Zusage und Nachrücken holen hinein, Absage nimmt heraus) und, wenn angehakt, alle Kontaktpersonen. So bleibt jeder Event-Thread unter den Leuten dieses Events; wer im Kanal „Threads verwalten“ hat, sieht trotzdem alle. Die Ankündigung verlinkt den Thread (Platzhalter `{thread}`, sonst als letzte Zeile). „Kein Thread“ geht auch.
+
+### Bereich für Zugesagte (Kategorie, #spielrunden, Sprachkanäle)
+
+Optional, aber praktisch: eine Kategorie, die nur die Zugesagten sehen (über die Event-Rolle), mit einem Kanal für die Event-Threads (#organisation, dort legt die Ankündigung den privaten Thread des Events an), einem Kanal für die Spielrunden-Karten und einem eigenen Sprachkanal je Runde. In Discord unter *Kanal erstellen → Kategorie*, z. B. „LAN“:
+
+1. **Berechtigungen der Kategorie** (Rechtsklick → *Kategorie bearbeiten → Berechtigungen*):
+   - `@everyone`: *Kanal ansehen* ✗
+   - **Event-Rolle**: *Kanal ansehen* ✓, *Verbinden* ✓
+   - **Orga-Rolle** (falls die Orga auch ohne Zusage hinein soll): *Kanal ansehen* ✓, *Verbinden* ✓
+   - **Bot-Rolle**: *Kanal ansehen* ✓, *Verbinden* ✓, *Nachrichten senden* ✓, *Nachrichtenverlauf lesen* ✓, *Private Threads erstellen* ✓, *Nachrichten in Threads senden* ✓, *Threads verwalten* ✓ und **Kanäle verwalten** ✓. „Kanäle verwalten“ nur hier, nicht serverweit: so kann der Bot nur in dieser Kategorie Kanäle anlegen und löschen. Der Planner löscht zusätzlich nur Sprachkanäle, deren ID er beim Anlegen gespeichert hat.
+2. **Textkanal #organisation** in der Kategorie anlegen (synchronisiert lassen). Beim Ankündigen wählst du ihn als Kanal für den Thread. Gib der Event-Rolle hier *Nachrichten in Threads senden*; ob sie im Kanal selbst schreiben darf, entscheidest du.
+3. **Textkanal #spielrunden** in der Kategorie anlegen (Berechtigungen mit der Kategorie synchronisiert lassen) und dann für den Kanal ändern:
+   - **Event-Rolle** (und ggf. Orga-Rolle): *Nachrichten senden* ✗, *Anwendungsbefehle verwenden* ✓
+   - **Bot-Rolle**: *Nachrichten senden* ✓
+
+   So steht in #spielrunden nur, was der Bot postet; die Knöpfe auf den Karten gehen trotzdem. Hinweis: Discord blendet das Eingabefeld aus, wo man nicht schreiben darf. Dann tippt man `/spielen` in einem anderen Kanal (z. B. einem Chat-Kanal in derselben Kategorie); die Karte landet trotzdem in #spielrunden, und der Bot antwortet mit dem Link dorthin.
+4. In `/orga › Spiele`: **Spielkanal** = #spielrunden, **Kategorie für Sprachkanäle** = eure Kategorie. Für eine Testseite mit frischer Datenbank geht beides auch per `.env`: `NUXT_GAME_PLANNER_CHANNEL_ID`, `NUXT_GAME_PLANNER_VOICE_CATEGORY_ID` (was in `/orga` gewählt ist, gilt vorrangig).
+
+Was dann passiert: Jede Runde aus `/spielen` bekommt einen Sprachkanal mit ihrem Namen (z. B. „Dota 2 · 5-Stack“), die Karte und die Erinnerung verlinken ihn. Gelöscht wird er mit dem Knopf **„Runde beendet“** auf der Karte (Mitspieler, Ersteller, Orga), beim Absagen der Runde und spätestens 4 Stunden nach dem Start; was dabei schiefgeht (z. B. Discord nicht erreichbar), räumt der Bot später und beim nächsten Start auf. Höchstens 10 solcher Kanäle gibt es gleichzeitig. Wer gerade im Sprachkanal ist, sieht der Bot nicht (er hört keine Discord-Ereignisse mit), daher gibt es kein Löschen „wenn leer“.
+
+Gut zu wissen: Kontaktpersonen und Orga ohne Zusage haben die Event-Rolle nicht und sehen die Kategorie dann nicht, also auch nicht den Event-Thread in #organisation, selbst wenn der Bot sie hinzufügt. Sollen sie mitlesen, gib ihrer Rolle (z. B. Orga-Rolle oder eine Rolle für Kontaktpersonen) in der Kategorie ebenfalls *Kanal ansehen* und hake beim Ankündigen „Kontaktpersonen immer im Thread“ an.
 
 ### Aktualisieren
 

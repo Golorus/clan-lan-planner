@@ -46,7 +46,7 @@ export const events = sqliteTable('events', {
   description: text('description').notNull().default(''),
   /** Discord-Event (Scheduled Event), das aus diesem Event erzeugt wurde */
   discordEventId: text('discord_event_id'),
-  /** Ankündigung im gewählten Kanal (Kanal und Nachricht) und der private Thread dazu */
+  /** Ankündigung im gewählten Kanal (Kanal und Nachricht) und der Thread dazu */
   announceChannelId: text('announce_channel_id'),
   announceMessageId: text('announce_message_id'),
   discordThreadId: text('discord_thread_id'),
@@ -290,6 +290,8 @@ export const gameRounds = sqliteTable('game_rounds', {
   /** Erinnerung „gleich geht's los“: wann fällig und wann verschickt */
   remindAt: integer('remind_at', { mode: 'timestamp' }),
   remindedAt: integer('reminded_at', { mode: 'timestamp' }),
+  /** Sprachkanal, den der Bot für diese Runde angelegt hat (nur solche löscht er wieder); null = keiner oder schon gelöscht */
+  voiceChannelId: text('voice_channel_id'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
 }, t => [index('game_rounds_status_idx').on(t.status, t.startsAt)])
 

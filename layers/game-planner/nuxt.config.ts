@@ -7,9 +7,14 @@
 export default defineNuxtConfig({
   runtimeConfig: {
     /**
+     * Vorgaben, wenn in /orga › Spiele nichts gewählt ist (z. B. Testseite mit frischer Datenbank):
+     * NUXT_GAME_PLANNER_CHANNEL_ID = Spielkanal, NUXT_GAME_PLANNER_VOICE_CATEGORY_ID = Kategorie für die Sprachkanäle.
+     */
+    gamePlanner: { channelId: '', voiceCategoryId: '' },
+    /**
      * Spiele, die beim Start angelegt werden, falls es sie noch nicht gibt (Name ohne Groß-/Kleinschreibung).
      * Ein einbindendes Projekt ergänzt die Liste in seiner nuxt.config (Listen werden aneinandergehängt, gleiche Namen
-     * zählen einmal); einmal Angelegtes ändert die Orga mit /spiele ändern.
+     * zählen einmal); einmal Angelegtes ändert die Orga unter Orga › Spiele.
      */
     gamesSeed: [
       { name: 'Counter-Strike 2', modes: [{ name: 'Premier (5er-Stack)', max: 5 }, { name: 'Wingman (2er-Stack)', max: 2 }, { name: '5 gegen 5 intern', max: 10, min: 6 }] },
