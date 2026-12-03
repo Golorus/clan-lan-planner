@@ -78,11 +78,11 @@ Login und Bot sind **eine** Anwendung. Im [Discord Developer Portal](https://dis
    - **„Create Instant Invite“** (Einladung erstellen): Damit fügt der Bot Leute bei der Registrierung mit ihrer Zustimmung eurem Server hinzu.
    - **„Manage Events“** (Veranstaltungen verwalten): Damit erzeugt der Bot aus einem Event ein Discord-Event.
    - **„Manage Roles“** (Rollen verwalten): Damit gibt der Bot den Zugesagten die Event-Rolle und nimmt sie bei Absage wieder weg.
-   - Für die Ankündigung (Kanal wählst du beim Ankündigen, z. B. #general): **„View Channels“** (Kanäle ansehen), **„Send Messages“** (Nachrichten senden) und **„Mention @everyone, @here, and All Roles“** (@everyone erwähnen). Für den privaten Event-Thread im Kanal des Threads (z. B. #organisation): **„Create Private Threads“** (private Threads erstellen), **„Send Messages in Threads“** (Nachrichten in Threads senden) und **„Manage Threads“** (Threads verwalten, zum Herausnehmen bei Absage). Diese kannst du statt serverweit auch nur in den betroffenen Kanälen für die Bot-Rolle setzen.
+   - Für die Ankündigung (Kanal wählst du beim Ankündigen, z. B. #general): **„View Channels“** (Kanäle ansehen), **„Send Messages“** (Nachrichten senden) und **„Mention @everyone, @here, and All Roles“** (@everyone erwähnen). Für den privaten Event-Thread im Kanal des Threads (z. B. #organisation): **„Create Private Threads“** (private Threads erstellen), **„Send Messages in Threads“** (Nachrichten in Threads senden) und **„Manage Threads“** (Threads verwalten, zum Herausnehmen bei Absage). Für den Spielkanal (#spielrunden) zusätzlich **„Read Message History“** (Nachrichtenverlauf lesen, die Erinnerung antwortet auf die Karte), für die Sprachkanäle **„Connect“** (Verbinden). Diese kannst du statt serverweit auch nur in den betroffenen Kanälen für die Bot-Rolle setzen.
    - **Nicht** serverweit: „Manage Channels“ (Kanäle verwalten) für die Sprachkanäle der Spielrunden. Das gibst du nur in einer Kategorie, siehe [Bereich für Zugesagte](#bereich-für-zugesagte-kategorie-spielrunden-sprachkanäle).
 
    Den erzeugten Link öffnen, euren Server wählen und autorisieren. Direkt geht es auch so:
-   `https://discord.com/oauth2/authorize?client_id=DEINE-CLIENT-ID&scope=bot&permissions=369635757057`
+   `https://discord.com/oauth2/authorize?client_id=DEINE-CLIENT-ID&scope=bot&permissions=369636871169`
 
    Ist der Bot schon auf dem Server, kannst du den Link einfach erneut öffnen. Alternativ gibst du der Bot-Rolle in Discord unter *Servereinstellungen → Rollen* die fehlenden Berechtigungen.
 5. **Rollenreihenfolge** in Discord unter *Servereinstellungen → Rollen*, von unten nach oben:
