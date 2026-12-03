@@ -61,6 +61,7 @@ export default async function (ctx) {
   check(!msgsAfter.text.includes(CODE), 'Code nicht in den gespeicherten Nachrichten')
   check(!(await leader.get('/api/orga/export?format=csv')).text.includes(CODE) && !(await leader.get('/api/orga/export?format=json')).text.includes(CODE), 'Code nicht im Export')
   check(!(await leader.get('/api/orga/protokoll')).text.includes(CODE), 'Code nicht im Protokoll')
+  check(!(await leader.get('/api/orga/verlauf')).text.includes(CODE), 'Code nicht im Protokoll (mit Nachrichten)')
   check(!(await leader.get('/api/orga/meldung')).text.includes(CODE), 'Code nicht in der Meldung')
 
   console.log('Erinnerungen')
