@@ -380,6 +380,49 @@ export async function upsertScheduledEvent(id: string | null, e: ScheduledEventI
   }
 }
 
+/**
+ * Discord-Event im Sprachkanal (entity_type 2) anlegen, z. B. für eine feste Spielrunde. Startzeit muss in der
+ * Zukunft liegen. Der Bot braucht „Veranstaltungen verwalten“ und im Kanal „Kanal ansehen“ und „Verbinden“.
+ */
+export async function createVoiceEvent(e: { channelId: string, name: string, description: string, start: string, end: string }) {
+  try {
+    return (await discordApi<{ id: string }>('POST', `/guilds/${guildId()}/scheduled-events`, {
+      name: e.name.slice(0, 100),
+      description: e.description.slice(0, 1000),
+      privacy_level: 2,
+      entity_type: 2,
+      channel_id: e.channelId,
+      scheduled_start_time: e.start,
+      scheduled_end_time: e.end,
+    })).id
+  }
+  catch (err) {
+    throw scheduledEventError(err)
+  }
+}
+
+/** Discord-Event starten (2), beenden (3) oder absagen (4); ein schon gelöschtes Event ist kein Fehler */
+export async function setScheduledEventStatus(id: string, status: 2 | 3 | 4) {
+  try {
+    await discordApi('PATCH', `/guilds/${guildId()}/scheduled-events/${id}`, { status })
+    return true
+  }
+  catch (err) {
+    if (err instanceof DiscordError && err.status === 404) return false
+    throw err
+  }
+}
+
+/** Discord-Event löschen; ein schon gelöschtes ist kein Fehler */
+export async function deleteScheduledEvent(id: string) {
+  try {
+    await discordApi('DELETE', `/guilds/${guildId()}/scheduled-events/${id}`)
+  }
+  catch (err) {
+    if (!(err instanceof DiscordError && err.status === 404)) throw err
+  }
+}
+
 function scheduledEventError(err: unknown) {
   if (err instanceof DiscordError) {
     if (err.status === 403) return new Error('Dem Bot fehlt auf unserem Server die Berechtigung „Veranstaltungen verwalten“.')

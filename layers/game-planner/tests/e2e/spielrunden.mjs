@@ -68,6 +68,14 @@ export default async function (ctx) {
 
   const created = await spielen(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('plätze', 2, 4), opt('notiz', 'nur Spaß'))
   check(created.data?.type === 4 && /Testspiel E2E #1 · Duell/.test(created.data.data.content) && /nur Spaß/.test(created.data.data.content), 'neues Spiel mit Plätzen angelegt')
+  // Link als Knopf, Discord-Event nur für Orga und nur mit Bot und Kategorie
+  const withLink = await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('link', 'challonge.com/caggtus'))
+  const linkBtn = withLink.data?.data?.components?.[1]?.components?.[0]
+  check(linkBtn?.style === 5 && linkBtn.url === 'https://challonge.com/caggtus', '/spielen link: Link-Knopf unter der Karte')
+  check(/Webadresse|https/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('link', 'quatsch'))).data?.data?.content ?? ''), '/spielen link: Unsinn abgewiesen')
+  check(/nur die Orga/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'Sa 20:00'), opt('event', true, 5))).data?.data?.content ?? ''), '/spielen event: nur Orga')
+  check(/Kategorie für Sprachkanäle/.test((await spielen(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'Sa 20:00'), opt('event', true, 5))).data?.data?.content ?? ''), '/spielen event: ohne Bot und Kategorie erklärt, was fehlt')
+  check(/24 Stunden/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'in 30 h'))).data?.data?.content ?? ''), '/spielen ohne event: höchstens 24 Stunden im Voraus')
   const remembered = await interaction({ type: 4, user: { id: ORGA }, data: { name: 'spielen', options: [opt('spiel', 'Testspiel E2E'), opt('modus', '', 3, true)] } })
   check(remembered.data?.data?.choices.some(c => c.value === 'Duell' && /2 Plätze/.test(c.name)), 'Plätze des neuen Modus gemerkt')
   await press(ORGA, btnIds(created)[2], '800000000000000003')

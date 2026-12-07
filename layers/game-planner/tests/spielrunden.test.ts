@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { utcToBerlinLocal } from '../../../shared/utils/eventTime'
 import {
-  gameChoiceLabel, parseRoundButton, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, voiceChannelName, voiceDue, type RoundView,
+  gameChoiceLabel, MAX_AHEAD_EVENT_MS, parseRoundButton, parseRoundLink, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, voiceChannelName, voiceDue, type RoundView,
 } from '../shared/spielrunden'
 
 // Fr 20.11.2026, 19:00 in Berlin (Winterzeit, UTC+1)
@@ -34,6 +34,24 @@ describe('Uhrzeit für /spielen', () => {
     expect('error' in parseRoundTime('25:00', NOW)).toBe(true)
     expect('error' in parseRoundTime('morgen irgendwann', NOW)).toBe(true)
     expect('error' in parseRoundTime('in 30 h', NOW)).toBe(true)
+  })
+
+  it('feste Runden: Wochentag oder Datum davor, nur mit längerer Frist', () => {
+    // NOW = Fr 20.11.2026, 19:00
+    const ev = (s: string) => {
+      const r = parseRoundTime(s, NOW, MAX_AHEAD_EVENT_MS)
+      if ('error' in r) throw new Error(r.error)
+      return utcToBerlinLocal(r.at)
+    }
+    expect(ev('Sa 20:00')).toBe('2026-11-21T20:00')
+    expect(ev('samstag 15 Uhr')).toBe('2026-11-21T15:00')
+    expect(ev('Fr 20:00')).toBe('2026-11-20T20:00')
+    expect(ev('Fr 10:00')).toBe('2026-11-27T10:00')
+    expect(ev('28.11. 18:30')).toBe('2026-11-28T18:30')
+    expect(ev('in 30 h')).toBe('2026-11-22T01:00')
+    expect('error' in parseRoundTime('Sa 20:00', NOW)).toBe(true)
+    expect('error' in parseRoundTime('31.02. 20:00', NOW, MAX_AHEAD_EVENT_MS)).toBe(true)
+    expect('error' in parseRoundTime('20.12.2026 20:00', NOW, MAX_AHEAD_EVENT_MS)).toBe(true)
   })
 
   it('erinnert 15 Minuten vorher, bei baldigem Start gar nicht', () => {
@@ -127,5 +145,26 @@ describe('Name des Sprachkanals', () => {
   })
   it('andere Startzeit ist schon unterscheidbar', () => {
     expect(voiceChannelName({ ...r, startsAt: '2026-11-20T21:00:00Z' }, ['Dota 2 · 5-Stack · 21:30'])).toBe('Dota 2 · 5-Stack · 22:00')
+  })
+})
+
+describe('Link und Discord-Event an der Runde', () => {
+  it('nimmt nur Webadressen', () => {
+    expect(parseRoundLink('')).toEqual({ link: null })
+    expect(parseRoundLink('https://challonge.com/caggtus')).toEqual({ link: 'https://challonge.com/caggtus' })
+    expect(parseRoundLink('challonge.com/caggtus')).toEqual({ link: 'https://challonge.com/caggtus' })
+    expect('error' in parseRoundLink('javascript:alert(1)')).toBe(true)
+    expect('error' in parseRoundLink('steam://joinlobby/1')).toBe(true)
+    expect('error' in parseRoundLink('quatsch')).toBe(true)
+  })
+
+  it('Link und Event als Link-Knöpfe in eigener Reihe, auch nach dem Start', () => {
+    const v = round({ link: 'https://example.org/x', eventUrl: 'https://discord.com/events/1/2' })
+    const rows = roundButtons(v)
+    expect(rows).toHaveLength(2)
+    expect(rows[1]!.components.map(c => (c as { url?: string }).url)).toEqual(['https://example.org/x', 'https://discord.com/events/1/2'])
+    expect(roundButtons({ ...v, status: 'gestartet' }).at(-1)!.components).toHaveLength(2)
+    expect(roundButtons({ ...v, status: 'abgesagt' })).toEqual([])
+    expect(roundButtons(round())).toHaveLength(1)
   })
 })
