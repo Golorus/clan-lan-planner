@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "db09459d-7d19-4046-994d-9612bcd35988",
+  "id": "2bad8d9b-264c-48ff-99d9-5945a4cbfbdd",
   "prevId": "5aaf1b15-78f0-4d32-bbf6-5d470fe686de",
   "tables": {
     "assets": {
@@ -629,13 +629,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "link": {
-          "name": "link",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "as_event": {
           "name": "as_event",
           "type": "integer",
@@ -736,6 +729,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "link": {
+          "name": "link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "created_by": {

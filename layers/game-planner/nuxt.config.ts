@@ -17,9 +17,9 @@ export default defineNuxtConfig({
      * zählen einmal); einmal Angelegtes ändert die Orga unter Orga › Spiele.
      */
     gamesSeed: [
-      { name: 'Counter-Strike 2', modes: [{ name: 'Premier (5er-Stack)', max: 5 }, { name: 'Wingman (2er-Stack)', max: 2 }, { name: '5 gegen 5 intern', max: 10, min: 6 }] },
-      { name: 'Dota 2', modes: [{ name: '5-Stack', max: 5 }, { name: '5 gegen 5 intern', max: 10, min: 10 }] },
-    ] as { name: string, modes: { name: string, max: number, min?: number }[] }[],
+      { name: 'Counter-Strike 2', link: 'https://store.steampowered.com/app/730/', modes: [{ name: 'Premier (5er-Stack)', max: 5 }, { name: 'Wingman (2er-Stack)', max: 2 }, { name: '5 gegen 5 intern', max: 10, min: 6 }] },
+      { name: 'Dota 2', link: 'https://store.steampowered.com/app/570/', modes: [{ name: '5-Stack', max: 5 }, { name: '5 gegen 5 intern', max: 10, min: 10 }] },
+    ] as { name: string, link?: string, modes: { name: string, max: number, min?: number }[] }[],
     public: {
       /** Game Planner an/aus (Befehle, Knöpfe, /orga/spiele) */
       gamePlanner: true,

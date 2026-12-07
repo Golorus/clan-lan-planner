@@ -160,6 +160,7 @@ describe('Link und Discord-Event an der Runde', () => {
 
   it('Link und Event als Link-Knöpfe in eigener Reihe, auch nach dem Start', () => {
     const v = round({ link: 'https://example.org/x', eventUrl: 'https://discord.com/events/1/2' })
+    expect((roundButtons({ ...v, link: 'https://store.steampowered.com/app/570/' })[1]!.components[0] as { label: string }).label).toBe('🛒 Steam')
     const rows = roundButtons(v)
     expect(rows).toHaveLength(2)
     expect(rows[1]!.components.map(c => (c as { url?: string }).url)).toEqual(['https://example.org/x', 'https://discord.com/events/1/2'])

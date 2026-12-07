@@ -250,6 +250,8 @@ export const games = sqliteTable('games', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   /** ohne Groß-/Kleinschreibung eindeutig (geprüft in findGame) */
   name: text('name').notNull(),
+  /** Link zum Spiel (z. B. Steam-Shopseite), als Knopf unter jeder Karte des Spiels */
+  link: text('link'),
   createdBy: text('created_by'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
 })
@@ -292,8 +294,6 @@ export const gameRounds = sqliteTable('game_rounds', {
   remindedAt: integer('reminded_at', { mode: 'timestamp' }),
   /** Sprachkanal, den der Bot für diese Runde angelegt hat (nur solche löscht er wieder); null = keiner oder schon gelöscht */
   voiceChannelId: text('voice_channel_id'),
-  /** Link zur Runde (z. B. Turnierseite, Lobby), als Link-Knopf unter der Karte */
-  link: text('link'),
   /** feste Runde: als Discord-Event mit dem Sprachkanal anlegen (nur Orga) */
   asEvent: integer('as_event', { mode: 'boolean' }).notNull().default(false),
   /** Discord-Event (Scheduled Event) der Runde und wann der Bot es gestartet hat; null = keins bzw. noch nicht */

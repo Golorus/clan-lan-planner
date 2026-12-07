@@ -29,6 +29,7 @@ const saveCategory = () => save({ voiceCategoryId: category.value || null }, voi
 type Game = NonNullable<typeof data.value>['games'][number]
 interface ModeDraft { name: string, max: number | null, min: number | null }
 const gameNames = reactive<Record<number, string>>({})
+const gameLinks = reactive<Record<number, string>>({})
 const modeDrafts = reactive<Record<number, ModeDraft>>({})
 const newModes = reactive<Record<number, ModeDraft>>({})
 const newGame = reactive({ game: '', name: 'Standard', max: null as number | null, min: null as number | null })
@@ -37,6 +38,7 @@ const busy = ref(false)
 function resetDrafts(games: Game[] = data.value?.games ?? []) {
   for (const g of games) {
     gameNames[g.id] = g.name
+    gameLinks[g.id] = g.link ?? ''
     newModes[g.id] = { name: '', max: null, min: null }
     for (const m of g.modes) modeDrafts[m.id] = { name: m.name, max: m.max, min: m.min }
   }
@@ -65,7 +67,8 @@ async function change(url: string, method: 'POST' | 'PUT' | 'DELETE', body?: Rec
   }
 }
 const seats = (d: ModeDraft) => ({ name: d.name, max: Number(d.max), min: d.min ? Number(d.min) : null })
-const renameGame = (g: Game) => change(`/api/orga/spiele/spiel/${g.id}`, 'PUT', { name: gameNames[g.id] }, `„${gameNames[g.id]}“ gespeichert.`)
+const gameDirty = (g: Game) => gameNames[g.id] !== g.name || (gameLinks[g.id] ?? '') !== (g.link ?? '')
+const saveGame = (g: Game) => change(`/api/orga/spiele/spiel/${g.id}`, 'PUT', { name: gameNames[g.id], link: gameLinks[g.id]?.trim() || null }, `„${gameNames[g.id]}“ gespeichert.`)
 const saveMode = (id: number) => change(`/api/orga/spiele/modus/${id}`, 'PUT', seats(modeDrafts[id]!))
 const removeMode = (g: Game, m: Game['modes'][number]) => change(`/api/orga/spiele/modus/${m.id}`, 'DELETE', undefined, `${g.name} · ${m.name} entfernt.`)
 const addMode = (g: Game) => change('/api/orga/spiele/modus', 'POST', { game: g.name, ...seats(newModes[g.id]!) }, 'Modus hinzugefügt.')
@@ -124,7 +127,7 @@ async function addGame() {
     <section class="card">
       <h2>Spieleliste</h2>
       <p class="muted small">
-        Spiele und Modi für <code>/spielen</code>. Änderungen gelten für neue Runden; entfernte Modi verschwinden aus der Auswahl,
+        Spiele und Modi für <code>/spielen</code>. Der Link (z. B. die Steam-Shopseite) erscheint als Knopf unter jeder Karte des Spiels. Änderungen gelten für neue Runden; entfernte Modi verschwinden aus der Auswahl,
         gespielte Runden bleiben im Verlauf. Ein Spiel ohne Modus taucht in <code>/spielen</code> nicht auf.
         Zugesagte können neue Spiele und Modi auch selbst mit <code>/spielen … plätze:</code> anlegen.
         <template v-if="data?.lastEventName">„Letztes Mal“ = {{ data.lastEventName }}.</template>
@@ -133,7 +136,8 @@ async function addGame() {
       <div v-for="g in data?.games ?? []" :key="g.id" class="game">
         <div class="row">
           <input v-model="gameNames[g.id]" class="gname" maxlength="60" :aria-label="`Name von ${g.name}`">
-          <button v-if="gameNames[g.id] !== g.name" class="btn small" :disabled="busy" @click="renameGame(g)">Umbenennen</button>
+          <input v-model="gameLinks[g.id]" class="glink" maxlength="200" placeholder="Link, z. B. Steam-Shopseite" :aria-label="`Link zu ${g.name}`">
+          <button v-if="gameDirty(g)" class="btn small" :disabled="busy" @click="saveGame(g)">Speichern</button>
           <span class="muted small">gespielt: diesmal {{ data?.played[g.id]?.now || '–' }}, letztes Mal {{ data?.played[g.id]?.last || '–' }}</span>
         </div>
         <table class="modes">
@@ -182,6 +186,7 @@ async function addGame() {
 .game { border-top: 1px solid var(--border); padding: 10px 0; }
 .game h3 { margin: 0 0 6px; font-size: 15px; }
 .gname { font-weight: 600; min-width: 0; flex: 1 1 200px; max-width: 320px; }
+.glink { min-width: 0; flex: 1 1 220px; max-width: 360px; font-size: 14px; }
 .modes { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 6px; }
 .modes th { text-align: left; font-weight: 500; color: var(--muted, inherit); padding: 2px 4px; }
 .modes td { padding: 2px 4px; vertical-align: middle; }

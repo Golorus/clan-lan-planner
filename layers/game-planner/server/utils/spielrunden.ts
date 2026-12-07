@@ -113,19 +113,31 @@ export function gameCatalog() {
   const db = useDb()
   const modes = db.select().from(M).where(eq(M.archived, false)).orderBy(asc(M.maxPlayers), asc(M.name)).all()
   return db.select().from(G).all()
-    .map(g => ({ id: g.id, name: g.name, modes: modes.filter(m => m.gameId === g.id).map(m => ({ id: m.id, name: m.name, max: m.maxPlayers, min: m.minPlayers })) }))
+    .map(g => ({ id: g.id, name: g.name, link: g.link, modes: modes.filter(m => m.gameId === g.id).map(m => ({ id: m.id, name: m.name, max: m.maxPlayers, min: m.minPlayers })) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'))
 }
 
-/** Spiel umbenennen; ein anderes Spiel mit dem Namen darf es nicht geben */
-export function renameGame(id: number, name: string) {
+/**
+ * Spiel umbenennen und/oder Link setzen (z. B. Steam-Shopseite; leer = keiner). Ein anderes Spiel mit dem Namen
+ * darf es nicht geben. Nicht mitgeschickt = bleibt.
+ */
+export function updateGame(id: number, o: { name?: string, link?: string | null }) {
   const db = useDb()
-  const n = cleanName(name)
-  if (!n) throw fail('Name fehlt.')
   if (!db.select().from(G).where(eq(G.id, id)).get()) throw fail('Spiel nicht gefunden.', 404)
-  const other = findGame(n)
-  if (other && other.id !== id) throw fail(`„${other.name}“ gibt es schon.`, 409)
-  db.update(G).set({ name: n }).where(eq(G.id, id)).run()
+  const patch: Partial<typeof G.$inferInsert> = {}
+  if (o.name !== undefined) {
+    const n = cleanName(o.name)
+    if (!n) throw fail('Name fehlt.')
+    const other = findGame(n)
+    if (other && other.id !== id) throw fail(`„${other.name}“ gibt es schon.`, 409)
+    patch.name = n
+  }
+  if (o.link !== undefined) {
+    const l = parseRoundLink(o.link)
+    if ('error' in l) throw fail(l.error)
+    patch.link = l.link
+  }
+  if (Object.keys(patch).length) db.update(G).set(patch).where(eq(G.id, id)).run()
 }
 
 /**
@@ -205,7 +217,7 @@ export function gameStats() {
  * Orga › Spiele um, kommt es beim nächsten Start nicht als zweites Spiel zurück.
  */
 export function seedGames() {
-  const seed = useRuntimeConfig().gamesSeed as { name?: unknown, modes?: { name?: unknown, max?: unknown, min?: unknown }[] }[] | undefined
+  const seed = useRuntimeConfig().gamesSeed as { name?: unknown, link?: unknown, modes?: { name?: unknown, max?: unknown, min?: unknown }[] }[] | undefined
   if (!Array.isArray(seed)) return 0
   const db = useDb()
   const row = db.select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
@@ -223,7 +235,8 @@ export function seedGames() {
     seeded.add(key(name))
     if (findGame(name)) continue
     db.transaction((tx) => {
-      const row = tx.insert(G).values({ name, createdAt: new Date() }).returning().get()
+      const link = typeof g?.link === 'string' ? parseRoundLink(g.link) : { link: null }
+      const row = tx.insert(G).values({ name, link: 'link' in link ? link.link : null, createdAt: new Date() }).returning().get()
       for (const m of modes) tx.insert(M).values({ gameId: row.id, name: m.name, maxPlayers: m.max, minPlayers: m.min && Number.isInteger(m.min) && m.min > 0 ? Math.min(m.min, m.max) : null }).run()
     })
     added++
@@ -260,7 +273,8 @@ function playedCount(r: RoundRow) {
 
 export function roundView(r: RoundRow): RoundView {
   const db = useDb()
-  const game = db.select({ name: G.name }).from(G).where(eq(G.id, r.gameId)).get()?.name ?? '?'
+  const g = db.select({ name: G.name, link: G.link }).from(G).where(eq(G.id, r.gameId)).get()
+  const game = g?.name ?? '?'
   const mode = db.select({ name: M.name }).from(M).where(eq(M.id, r.modeId)).get()?.name ?? '?'
   const next = nextInSeries(r)[0]
   const prev = r.number > 1
@@ -269,7 +283,7 @@ export function roundView(r: RoundRow): RoundView {
   return {
     id: r.id, game, mode, number: r.number, played: r.status === 'abgesagt' ? undefined : playedCount(r), startsAt: r.startsAt, maxPlayers: r.maxPlayers, minPlayers: r.minPlayers,
     note: r.note, createdBy: r.createdBy, status: r.status, players: playersOf(r.id), nextUrl: messageUrl(next), prevUrl: messageUrl(prev),
-    voiceChannelId: r.voiceChannelId, link: r.link, eventUrl: r.discordEventId ? discordEventUrl(r.discordEventId) : null,
+    voiceChannelId: r.voiceChannelId, link: g?.link ?? null, eventUrl: r.discordEventId ? discordEventUrl(r.discordEventId) : null,
   }
 }
 
@@ -282,7 +296,7 @@ function loadRound(id: number) {
   return useDb().select().from(R).where(eq(R.id, id)).get() ?? null
 }
 
-interface NewRound { gameId: number, modeId: number, startsAt: Date, maxPlayers: number, minPlayers: number | null, note: string | null, createdBy: string, seriesId?: number | null, number?: number, link?: string | null, asEvent?: boolean }
+interface NewRound { gameId: number, modeId: number, startsAt: Date, maxPlayers: number, minPlayers: number | null, note: string | null, createdBy: string, seriesId?: number | null, number?: number, asEvent?: boolean }
 
 export function createRound(n: NewRound) {
   const db = useDb()
@@ -290,7 +304,7 @@ export function createRound(n: NewRound) {
   return db.transaction((tx) => {
     const r = tx.insert(R).values({
       eventId: currentEvent(tx)?.id ?? null, gameId: n.gameId, modeId: n.modeId, seriesId: n.seriesId ?? null, number: n.number ?? 1,
-      startsAt: n.startsAt, maxPlayers: n.maxPlayers, minPlayers: n.minPlayers, note: n.note, createdBy: n.createdBy, link: n.link ?? null, asEvent: n.asEvent ?? false,
+      startsAt: n.startsAt, maxPlayers: n.maxPlayers, minPlayers: n.minPlayers, note: n.note, createdBy: n.createdBy, asEvent: n.asEvent ?? false,
       remindAt: remindAtFor(n.startsAt, now), createdAt: now,
     }).returning().get()
     tx.insert(P).values({ roundId: r.id, discordId: n.createdBy, joinedAt: now }).run()
@@ -377,7 +391,7 @@ async function openEvent(roundId: number) {
   const description = [
     r.note,
     `Anmelden mit „Bin dabei“ auf der Karte${card ? `: ${card}` : ' im Spielkanal'}. „Interessiert“ hier im Event meldet nicht an.`,
-    r.link ? `Link: ${r.link}` : null,
+    v.link ? `Zum Spiel: ${v.link}` : null,
   ].filter(Boolean).join('\n')
   try {
     const id = await createVoiceEvent({
@@ -531,8 +545,6 @@ async function handleSpielen(it: CommandInteraction) {
   if (!gameName) return reply('Welches Spiel? Zum Beispiel `/spielen spiel:Dota 2`.')
   if (seats !== null && (!Number.isInteger(seats) || seats < 2 || seats > MAX_PLAYERS)) return reply(`Plätze: 2 bis ${MAX_PLAYERS}.`)
 
-  const linkIn = parseRoundLink(values.link === undefined ? '' : String(values.link))
-  if ('error' in linkIn) return reply(linkIn.error)
   // feste Runde als Discord-Event: nur Orga, braucht Bot und Sprachkanal-Kategorie (das Event hängt am Sprachkanal)
   const asEvent = values.event === true
   if (asEvent) {
@@ -573,7 +585,7 @@ async function handleSpielen(it: CommandInteraction) {
     else return reply(`Welcher Modus? ${game.name} hat: ${modes.map(m => `${m.name} (${m.maxPlayers})`).join(', ')}. Wähl ihn bei \`modus:\` aus.`)
   }
 
-  const r = createRound({ gameId: game.id, modeId: mode.id, startsAt: time.at, maxPlayers: seats ?? mode.maxPlayers, minPlayers: mode.minPlayers, note, createdBy: it.userId, link: linkIn.link, asEvent })
+  const r = createRound({ gameId: game.id, modeId: mode.id, startsAt: time.at, maxPlayers: seats ?? mode.maxPlayers, minPlayers: mode.minPlayers, note, createdBy: it.userId, asEvent })
   try {
     if (await publishRound(r)) {
       const posted = loadRound(r.id)!
@@ -599,7 +611,6 @@ export const spielenCommand: DiscordCommand = {
     { type: STRING, name: 'zeit', description: 'jetzt, 20:30, in 30 min; mit event: auch Sa 20:00 (Standard: jetzt)', required: false, max_length: 20 },
     { type: INTEGER, name: 'plätze', description: 'Nur für neue Spiele/Modi oder abweichend für diese Runde', required: false, min_value: 2, max_value: MAX_PLAYERS },
     { type: STRING, name: 'notiz', description: 'z. B. „nur Spaß, keine Ranked“', required: false, max_length: 100 },
-    { type: STRING, name: 'link', description: 'Link zur Runde (Turnierseite, Lobby …), als Knopf unter der Karte', required: false, max_length: 200 },
     { type: BOOLEAN, name: 'event', description: 'Nur Orga: feste Runde auch als Discord-Event mit Sprachkanal (zeit: z. B. Sa 20:00)', required: false },
   ],
   handle: handleSpielen,
@@ -708,7 +719,7 @@ export async function handleRoundButton(p: ButtonPress) {
   const lastNumber = db.select({ n: sql<number>`max(${R.number})` }).from(R).where(sql`coalesce(${R.seriesId}, ${R.id}) = ${r.seriesId ?? r.id}`).get()?.n ?? r.number
   const round2 = createRound({
     gameId: r.gameId, modeId: r.modeId, startsAt: r.startsAt.getTime() < now.getTime() ? now : r.startsAt, maxPlayers: r.maxPlayers,
-    minPlayers: r.minPlayers, note: r.note, createdBy: p.userId, seriesId: r.seriesId ?? r.id, number: Number(lastNumber) + 1, link: r.link,
+    minPlayers: r.minPlayers, note: r.note, createdBy: p.userId, seriesId: r.seriesId ?? r.id, number: Number(lastNumber) + 1,
   })
   try {
     if (await publishRound(round2)) {

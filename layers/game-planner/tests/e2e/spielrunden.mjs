@@ -68,11 +68,15 @@ export default async function (ctx) {
 
   const created = await spielen(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('plätze', 2, 4), opt('notiz', 'nur Spaß'))
   check(created.data?.type === 4 && /Testspiel E2E #1 · Duell/.test(created.data.data.content) && /nur Spaß/.test(created.data.data.content), 'neues Spiel mit Plätzen angelegt')
-  // Link als Knopf, Discord-Event nur für Orga und nur mit Bot und Kategorie
-  const withLink = await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('link', 'challonge.com/caggtus'))
+  // Link zum Spiel (Orga › Spiele) als Knopf unter jeder Karte; Discord-Event nur für Orga und nur mit Bot und Kategorie
+  const tg = (await ctx.leader.get('/api/orga/spiele')).data.games.find(g => g.name === 'Testspiel E2E')
+  check((await ctx.leader.put(`/api/orga/spiele/spiel/${tg.id}`, { link: 'quatsch' })).status === 400, 'Spiel-Link: Unsinn abgewiesen')
+  const setLink = await ctx.leader.put(`/api/orga/spiele/spiel/${tg.id}`, { link: 'store.steampowered.com/app/730/' })
+  check(setLink.status === 200 && setLink.data.games.find(g => g.id === tg.id).link === 'https://store.steampowered.com/app/730/', 'Orga setzt Steam-Link am Spiel')
+  const withLink = await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'))
   const linkBtn = withLink.data?.data?.components?.[1]?.components?.[0]
-  check(linkBtn?.style === 5 && linkBtn.url === 'https://challonge.com/caggtus', '/spielen link: Link-Knopf unter der Karte')
-  check(/Webadresse|https/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('link', 'quatsch'))).data?.data?.content ?? ''), '/spielen link: Unsinn abgewiesen')
+  check(linkBtn?.style === 5 && linkBtn.url === 'https://store.steampowered.com/app/730/' && /Steam/.test(linkBtn.label), 'Karte zeigt Knopf „Steam“ mit dem Link des Spiels')
+  check((await ctx.leader.get('/api/orga/spiele')).data.games.find(g => g.name === 'Counter-Strike 2')?.link === 'https://store.steampowered.com/app/730/', 'Startliste bringt Steam-Links mit')
   check(/nur die Orga/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'Sa 20:00'), opt('event', true, 5))).data?.data?.content ?? ''), '/spielen event: nur Orga')
   check(/Kategorie für Sprachkanäle/.test((await spielen(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'Sa 20:00'), opt('event', true, 5))).data?.data?.content ?? ''), '/spielen event: ohne Bot und Kategorie erklärt, was fehlt')
   check(/24 Stunden/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'in 30 h'))).data?.data?.content ?? ''), '/spielen ohne event: höchstens 24 Stunden im Voraus')

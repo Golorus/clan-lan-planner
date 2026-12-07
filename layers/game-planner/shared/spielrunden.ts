@@ -80,7 +80,7 @@ export function parseRoundTime(input: string | undefined | null, now: Date, maxA
   return { error: 'Die Zeit verstehe ich nicht. Beispiele: jetzt, 20:30, in 30 min, Sa 20:00.' }
 }
 
-/** Link aus /spielen link:… prüfen: nur http(s), höchstens 200 Zeichen. null = keiner angegeben */
+/** Link zum Spiel prüfen (Orga › Spiele): nur http(s), höchstens 200 Zeichen. null = keiner angegeben */
 export function parseRoundLink(input: string | undefined | null): { link: string | null } | { error: string } {
   const s = String(input ?? '').trim()
   if (!s) return { link: null }
@@ -126,7 +126,7 @@ export interface RoundView {
   prevUrl?: string | null
   /** eigener Sprachkanal der Runde (vom Bot angelegt), solange es ihn gibt */
   voiceChannelId?: string | null
-  /** Link zur Runde (Turnierseite, Lobby …) */
+  /** Link zum Spiel (z. B. Steam-Shopseite), aus der Spieleliste */
   link?: string | null
   /** Discord-Event der Runde (feste Runde) */
   eventUrl?: string | null
@@ -190,7 +190,7 @@ export function roundButtons(r: Pick<RoundView, 'id' | 'status' | 'players' | 'm
   if (r.status === 'abgesagt') return []
   // Link und Discord-Event als Link-Knöpfe in eigener Reihe (Discord: höchstens 5 Knöpfe je Reihe)
   const links = [
-    ...(r.link ? [{ type: 2, style: 5, label: '🔗 Link', url: r.link }] : []),
+    ...(r.link ? [{ type: 2, style: 5, label: /(^|\.)steampowered\.com$|(^|\.)steamcommunity\.com$/.test(new URL(r.link).hostname) ? '🛒 Steam' : '🔗 Zum Spiel', url: r.link }] : []),
     ...(r.eventUrl ? [{ type: 2, style: 5, label: '📅 Discord-Event', url: r.eventUrl }] : []),
   ]
   const linkRow = links.length ? [{ type: 1, components: links }] : []
