@@ -13,7 +13,7 @@ const bodySchema = z.object({
  * „Bin dabei“ mit Angaben (Nick, Kontaktperson) für das aktuelle Event, nach dem Ende der Bedarfsabfrage
  * „Auf die Warteliste“. Die Person bleibt über alle Events bestehen; Nick und Kontaktperson gehören zu ihr.
  * Nur mit Discord-Login und nur für Leute, die in den Planner dürfen (requireAccess), die Kontaktperson ist Pflicht.
- * Wer noch nicht auf dem Server ist, bekommt 409 mit code „not_member“ und kann über /auth/discord?join=1 beitreten.
+ * Wer nicht auf dem Server ist (auch wenn die Orga die Person schon eingetragen hat), bekommt 409 mit code „not_member“ und kann über /auth/discord?join=1 beitreten.
  * Ist Zusagen nicht mehr möglich, kommt 409 mit code „waitlist“; die Angaben sind dann trotzdem gespeichert.
  */
 export default defineEventHandler(async (event) => {
@@ -39,8 +39,9 @@ export default defineEventHandler(async (event) => {
     ? db.select().from(R).where(and(eq(R.eventId, ev.id), eq(R.personId, person.id))).get()
     : undefined
 
-  // Wer neu ist, muss auf unserem Discord-Server sein (eine bestimmte Rolle braucht es nicht)
-  if (!existing) await requireGuildMember(actor.discordId)
+  // Wer selbst zusagt, muss auf unserem Discord-Server sein (eine bestimmte Rolle braucht es nicht), auch wenn die Orga
+  // die Person schon eingetragen hat: sonst gehen Event-Rolle und Nachrichten ins Leere
+  await requireGuildMember(actor.discordId)
   // die Kontaktperson wechseln geht nur, solange die Platzwahl läuft (sonst entscheidet die neue über einen fremden Platz)
   if (existing?.status === 'zugesagt' && person && person.contactId !== contact.id && !actor.isLeader && !seatsOpen(eventRules(ev), new Date())) {
     throw createError({ statusCode: 403, statusMessage: 'Die Platzwahl ist vorbei: die Kontaktperson ändert jetzt nur noch die Orga.' })

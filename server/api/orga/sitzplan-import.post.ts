@@ -9,6 +9,7 @@ import { CARPETS, fitsSeat, isLeftSeat, ROW_LETTER, rowOfSeat, seatLabel, type S
  * Reihen kommen dazu, wenn es den Buchstaben noch nicht gibt. Vorhandene Personen (gleiche Discord-ID, sonst gleicher Nick)
  * bekommen eine Teilnahme, neue werden angelegt; wer schon teilnimmt, wird übersprungen.
  * Wer auf einem belegten oder unbekannten Platz säße, kommt ohne Platz herein.
+ * Mit importRequiresDiscord (NUXT_IMPORT_REQUIRES_DISCORD=true) wird übersprungen, wer keine Discord-ID hat.
  */
 type Obj = Record<string, unknown>
 
@@ -29,6 +30,7 @@ export default defineEventHandler(async (event) => {
   if (!Array.isArray(rawPeople)) throw createError({ statusCode: 400, statusMessage: 'In der Datei stehen keine Teilnehmer (attendees).' })
   if (rawPeople.length > 5000) throw createError({ statusCode: 400, statusMessage: 'Zu viele Einträge.' })
   const actor = { discordId: leader.discordId, name: leader.displayName || leader.username }
+  const requireDiscord = !!useRuntimeConfig().importRequiresDiscord
 
   return useDb().transaction((tx) => {
     const ev = requireCurrentEvent(tx)
@@ -63,11 +65,16 @@ export default defineEventHandler(async (event) => {
       const nick = cleanText(str(pick(p, 'nick', 'nickName')) || [str(pick(p, 'firstName')), str(pick(p, 'lastName'))].join(' ')).slice(0, 32)
       if (nick.length < 2) continue
       const discordIdRaw = str(pick(p, 'discordId'))
-      const discordId = /^d{5,25}$/.test(discordIdRaw) ? discordIdRaw : null
+      const discordId = /^\d{5,25}$/.test(discordIdRaw) ? discordIdRaw : null
       let person = (discordId && byDiscord.get(discordId)) || byNick.get(nick.toLocaleLowerCase('de'))
       // gleicher Nick, aber eine andere Discord-ID: das ist jemand anderes
       if (person && discordId && person.discordId && person.discordId !== discordId) {
         result.skipped.push(`${nick} (Nick schon vergeben)`)
+        continue
+      }
+      // Discord ist Pflicht: ohne Discord-ID gehen weder Login noch Nachrichten noch Event-Rolle
+      if (requireDiscord && !(person?.discordId ?? discordId)) {
+        result.skipped.push(`${nick} (ohne Discord-ID)`)
         continue
       }
       if (person && participating.has(person.id)) {

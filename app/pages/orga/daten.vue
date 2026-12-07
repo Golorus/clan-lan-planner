@@ -72,7 +72,7 @@ async function run() {
       <p v-if="result" class="notice">
         Übernommen: {{ result.people }} Person(en), davon {{ result.seated }} mit Platz<template v-if="result.unseated">, {{ result.unseated }} ohne (Platz belegt oder unbekannt)</template>;
         {{ result.rows }} neue Reihe(n).
-        <template v-if="result.skipped.length"><br>Übersprungen (Nick schon vorhanden): {{ result.skipped.join(', ') }}</template>
+        <template v-if="result.skipped.length"><br>Übersprungen: {{ result.skipped.join(', ') }}</template>
       </p>
     </section>
   </div>

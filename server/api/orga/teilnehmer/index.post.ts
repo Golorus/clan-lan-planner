@@ -8,5 +8,5 @@ export default defineEventHandler(async (event) => {
   const { personId } = await readValidatedBody(event, bodySchema.parse)
   const actor = { discordId: leader.discordId, name: leader.displayName || leader.username }
   const id = useDb().transaction(tx => addParticipation(tx, actor, personId))
-  return { id }
+  return { id, warning: await notMemberWarning(id) }
 })

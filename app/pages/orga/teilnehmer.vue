@@ -18,6 +18,7 @@ interface Row {
   nick: string
   discordId: string | null
   discordName: string | null
+  onServer: boolean | null
   contactId: number | null
   events: number
   reg: Reg | null
@@ -36,6 +37,7 @@ const rows = computed<Row[]>(() => {
       nick: p.nick,
       discordId: p.discordId,
       discordName: p.discordName,
+      onServer: p.onServer,
       contactId: p.contactId,
       events: p.events,
       reg,
@@ -73,8 +75,11 @@ async function run(fn: () => Promise<unknown>, done?: string) {
   error.value = ''
   info.value = ''
   try {
-    await fn()
+    const res = await fn()
     if (done) info.value = done
+    // Hinweis vom Server, z. B. „nicht auf unserem Discord-Server“ (eingetragen ist trotzdem)
+    const warning = res && typeof res === 'object' && 'warning' in res ? (res as { warning: unknown }).warning : null
+    if (typeof warning === 'string') info.value = (info.value ? info.value + ' ' : '') + '⚠️ ' + warning
   }
   catch (e) {
     error.value = apiError(e)
@@ -268,6 +273,7 @@ const createEvent = (fields: EventFields & { copyRowsFrom?: number | null, makeC
               <td>
                 {{ r.nick }}<span v-if="r.reg?.remindersOff" title="Erinnerungen abbestellt"> 🔕</span>
                 <span class="sub" :title="r.discordId ?? ''">{{ r.discordId ? '@' + (r.discordName ?? '–') : 'ohne Discord (Import)' }}</span>
+                <span v-if="r.discordId && r.onServer === false" class="sub bad-text" title="Event-Rolle und Nachrichten gehen erst nach dem Beitritt">nicht auf unserem Discord-Server</span>
               </td>
               <td>
                 <select :value="r.contactId ?? ''" :disabled="busy" :aria-label="`Kontaktperson von ${r.nick}`" @change="patchPerson(r, { contactId: Number(($event.target as HTMLSelectElement).value) || null })">
