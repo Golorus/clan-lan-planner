@@ -58,6 +58,9 @@ export default async function (ctx) {
     await expectStatus(leader.post('/api/orga/nachrichten/kontakte', {}), 400, 'zweimal hintereinander → nichts zu senden')
     const list = (await leader.get('/api/orga/nachrichten')).data.batches
     check(list.some(b => b.id === kpSent.data.id && b.target.startsWith('Kontaktpersonen')), 'steht unter „Versendet“')
+    const log = (await leader.get('/api/orga/verlauf')).data
+    check(log.some(e => e.type === 'rund' && e.id === kpSent.data.id) && log.some(e => e.type === 'platz'), 'Protokoll zeigt Rundnachricht und Platzänderungen zusammen')
+    check(log.every((e, i) => i === 0 || new Date(log[i - 1].at) >= new Date(e.at)), 'Protokoll neueste zuerst')
   }
 
   console.log('Rate-Limit')

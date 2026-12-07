@@ -2,6 +2,7 @@
 import { orgaHeaders } from '#shared/utils/orgaContext'
 import { formatEventRange } from '#shared/utils/eventTime'
 import { MANUAL_PLACEHOLDERS, renderMessage } from '#shared/utils/messageText'
+import { AUTO_MESSAGE_KINDS, type AutoMessageKind } from '#shared/utils/messageKinds'
 
 definePageMeta({ middleware: 'leader' })
 useHead({ title: 'Nachrichten · Orga' })
@@ -17,10 +18,13 @@ const confirmed = computed(() => people.value.filter(p => p.status === 'zugesagt
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
+/** nach dem Senden: Verweis auf den Versandstand im Protokoll */
+const sent = ref(false)
 async function run(fn: () => Promise<unknown>) {
   busy.value = true
   error.value = ''
   info.value = ''
+  sent.value = false
   try {
     await fn()
   }
@@ -86,6 +90,7 @@ function send() {
   run(async () => {
     await api('/api/orga/nachrichten', { method: 'POST', body: { target: t, body: body.value } })
     info.value = `Wird an ${n} Empfänger verschickt (etwa eine pro Sekunde, wegen der Discord-Limits).`
+    sent.value = true
     body.value = ''
   })
 }
@@ -101,34 +106,12 @@ function sendKp() {
   if (!n || !confirm(`${n} Kontaktpersonen ihre offenen Leute per DM schicken?`)) return
   run(async () => {
     const r = await api<{ recipients: number }>('/api/orga/nachrichten/kontakte', { method: 'POST', body: { note: kpNote.value } })
-    info.value = `Wird an ${r.recipients} Kontaktpersonen verschickt (etwa eine pro Sekunde). Den Stand siehst du unten unter „Versendet“.`
+    info.value = `Wird an ${r.recipients} Kontaktpersonen verschickt (etwa eine pro Sekunde).`
+    sent.value = true
     kpPreview.value = null
     kpNote.value = ''
   })
 }
-
-// ── Versandstatus ──
-const open = ref<number | null>(null)
-const deliveries = ref<Array<{ id: number, nick: string, status: string, error: string | null, text: string | null }>>([])
-async function toggle(id: number) {
-  if (open.value === id) {
-    open.value = null
-    return
-  }
-  open.value = id
-  deliveries.value = await api(`/api/orga/nachrichten/${id}`)
-}
-const pending = computed(() => (data.value?.batches ?? []).some(b => b.counts.wartet) || (data.value?.auto ?? []).some(a => a.status === 'wartet'))
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  timer = setInterval(async () => {
-    if (!pending.value) return
-    await refresh()
-    if (open.value) deliveries.value = await api(`/api/orga/nachrichten/${open.value}`)
-  }, 4000)
-})
-onBeforeUnmount(() => clearInterval(timer))
-const time = (d: string | Date | null) => d ? new Date(d).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : ''
 
 // ── Vorlagen ──
 const newTpl = reactive({ name: '', body: '' })
@@ -143,21 +126,8 @@ function deleteTemplate(id: number, name: string) {
 }
 
 // ── Automatische Nachrichten ──
-type Kind = 'registrierung' | 'umsetzung' | 'erinnerung_offen' | 'erinnerung_platz' | 'erinnerung_buchung' | 'buchung' | 'absage_kontakt' | 'angebot' | 'nachgerueckt_kontakt' | 'bereich'
-/** Anlass, Erklärung, darf ausgeschaltet werden? (Angebote und Buchungsfreigabe gehen immer raus) */
-const KINDS: [Kind, string, string, boolean][] = [
-  ['registrierung', 'Info-Nachricht bei Zusage', 'Auch per Knopf unter Teilnehmer nachsendbar.', true],
-  ['umsetzung', 'Umgesetzt', 'Wenn jemand von Kontaktperson oder Orga umgesetzt wurde (nach 1 Minute, damit mehrfaches Umsetzen nur eine Nachricht auslöst).', true],
-  ['erinnerung_offen', 'Erinnerung an Offene', 'Vor dem Ende der Bedarfsabfrage (Tage unter Events › Fristen & Buchung), mit den Knöpfen „Bin dabei“ / „Bin nicht dabei“.', true],
-  ['erinnerung_platz', 'Erinnerung zur Platzwahl', 'An Zugesagte ohne Platz, vor dem Ende der Platzwahl.', true],
-  ['buchung', 'Buchung freigegeben', 'Mit {code} (Buchungscode), {buchungslink} und {buchen_bis}; Knopf „Ich habe gebucht“. Geht beim Freigeben immer raus.', false],
-  ['erinnerung_buchung', 'Erinnerung zur Buchung', 'An Zugesagte, die noch nicht gebucht haben, vor „Buchen bis“. Darf {code} enthalten.', true],
-  ['absage_kontakt', 'Absage an die Kontaktperson', '{kontakt} ist die Kontaktperson, {nick} wer abgesagt hat, {platz} der frei gewordene Platz.', true],
-  ['angebot', 'Platzangebot (Warteliste)', 'Mit {angebot_bis} und den Knöpfen „Platz annehmen“ / „Ablehnen“. Geht immer raus.', false],
-  ['nachgerueckt_kontakt', 'Nachgerückt, an die Kontaktperson', '{kontakt} ist die Kontaktperson, {nick} wer nachgerückt ist.', true],
-  ['bereich', 'Platz außerhalb des gemeldeten Bereichs', 'Beim Fixieren des Bereichs an alle, die außerhalb saßen; {platz} ist der bisherige Platz. Geht immer raus.', false],
-]
-const KIND_LABEL = { ...Object.fromEntries(KINDS.map(([k, l]) => [k, l])), kontakt_offen: 'Offene Leute an die Kontaktperson' } as Record<string, string>
+type Kind = AutoMessageKind
+const KINDS = AUTO_MESSAGE_KINDS
 const settings = reactive(Object.fromEntries(KINDS.map(([k]) => [k, { enabled: true, body: '' }])) as Record<Kind, { enabled: boolean, body: string }>)
 watch(() => data.value?.settings, (s) => {
   if (s) Object.assign(settings, JSON.parse(JSON.stringify(s)))
@@ -172,7 +142,7 @@ const saveSettings = () => run(async () => {
   <div class="wrap orga">
     <OrgaNav title="Nachrichten" />
     <p v-if="error" class="notice err">{{ error }}</p>
-    <p v-if="info" class="notice">{{ info }}</p>
+    <p v-if="info" class="notice">{{ info }} <NuxtLink v-if="sent" to="/orga/protokoll?typ=nachrichten">Versandstand im Protokoll</NuxtLink></p>
 
     <section class="card">
       <h2>Nachricht schicken</h2>
@@ -232,56 +202,6 @@ const saveSettings = () => run(async () => {
     </section>
 
     <section class="card">
-      <h2>Versendet</h2>
-      <div class="tbl-wrap">
-        <table class="tbl">
-          <thead><tr><th>Zeit</th><th>An</th><th>Text</th><th>Status</th><th /></tr></thead>
-          <tbody>
-            <template v-for="b in data?.batches" :key="b.id">
-              <tr>
-                <td class="nowrap">{{ time(b.createdAt) }}</td>
-                <td>{{ b.target }}</td>
-                <td class="text">{{ b.body }}</td>
-                <td class="nowrap">
-                  <span class="ok-text">{{ b.counts.gesendet }} ✓</span>
-                  <span v-if="b.counts.wartet"> · {{ b.counts.wartet }} wartet</span>
-                  <span v-if="b.counts.fehler" class="err"> · {{ b.counts.fehler }} Fehler</span>
-                </td>
-                <td><button class="btn small" @click="toggle(b.id)">{{ open === b.id ? 'Zu' : 'Details' }}</button></td>
-              </tr>
-              <tr v-if="open === b.id">
-                <td colspan="5">
-                  <ul class="deliveries">
-                    <li v-for="d in deliveries" :key="d.id" :class="d.status">
-                      <strong>{{ d.nick }}</strong> – {{ d.status }}<span v-if="d.error">: {{ d.error }}</span>
-                    </li>
-                  </ul>
-                </td>
-              </tr>
-            </template>
-            <tr v-if="!data?.batches.length"><td colspan="5" class="muted">Noch nichts verschickt.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h3>Automatische Nachrichten</h3>
-      <div class="tbl-wrap">
-        <table class="tbl">
-          <thead><tr><th>Zeit</th><th>Anlass</th><th>An</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr v-for="a in data?.auto" :key="a.id">
-              <td class="nowrap">{{ time(a.sentAt ?? a.sendAfter) }}</td>
-              <td>{{ KIND_LABEL[a.kind] ?? a.kind }}</td>
-              <td>{{ a.nick }}</td>
-              <td :class="{ err: a.status === 'fehler', 'ok-text': a.status === 'gesendet', muted: a.status === 'entfallen' }">{{ a.status }}<span v-if="a.error">: {{ a.error }}</span></td>
-            </tr>
-            <tr v-if="!data?.auto.length"><td colspan="4" class="muted">Noch keine.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card">
       <h2>Automatische Nachrichten</h2>
       <p class="muted small">Platzhalter: {nick} {platz} {event} {datum} {kontakt} {link} {frist} {platz_bis} {countdown} {buchungslink} {buchen_bis} {angebot_bis} {code}. Wer Erinnerungen abbestellt hat, bekommt keine.</p>
       <div class="auto">
@@ -320,11 +240,6 @@ const saveSettings = () => run(async () => {
 .ph { margin: 14px 0 8px; gap: 6px; }
 .kp-actions { margin: 12px 0 4px; gap: 8px; }
 .preview { white-space: pre-wrap; padding: 10px 12px; border-left: 3px solid var(--discord); background: color-mix(in srgb, var(--discord) 8%, var(--card)); border-radius: 6px; }
-.nowrap { white-space: nowrap; }
-.text { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-h3 { margin: 22px 0 8px; font-size: 16px; }
-.deliveries { margin: 0; padding-left: 18px; columns: 2 260px; font-size: 14px; }
-.deliveries .fehler { color: var(--err); }
 .auto { display: grid; gap: 8px; margin-bottom: 12px; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 8px; }
 .help { margin: -4px 0 0; }

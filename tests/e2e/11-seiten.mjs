@@ -8,10 +8,10 @@ const PAGES = [
   ['/orga/warteliste', 'Warteliste', 'Event'],
   ['/orga/buchung', 'Buchung', 'Event'],
   ['/orga/nachrichten', 'Nachrichten', 'Kommunikation'],
+  ['/orga/protokoll', 'Protokoll', 'Kommunikation'],
   ['/orga/discord', 'Discord', 'Kommunikation'],
   ['/orga/events', 'Events', 'Verwaltung'],
   ['/orga/kontakte', 'Kontaktpersonen', 'Verwaltung'],
-  ['/orga/protokoll', 'Protokoll', 'Verwaltung'],
   ['/orga/daten', 'Import/Export', 'Verwaltung'],
 ]
 
