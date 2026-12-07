@@ -42,6 +42,8 @@ export default defineNuxtConfig({
      * Per .env als Komma-Liste: NUXT_SETUP_SCOPE=bot,public-key
      */
     setupScope: [] as string[],
+    /** Import (/orga › Import/Export) übernimmt nur Leute mit Discord-ID: NUXT_IMPORT_REQUIRES_DISCORD=true */
+    importRequiresDiscord: false,
     /**
      * CSP (server/middleware/security-headers.ts), von Modulen ergänzt: zusätzliche Skript-Quellen und Pfade,
      * die der Planner selbst in einen Rahmen setzen darf (ModuleFrame.vue; „/x/“ am Ende = alles darunter)

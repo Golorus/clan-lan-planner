@@ -26,5 +26,5 @@ export default defineEventHandler(async (event) => {
     const registrationId = body.addToEvent ? addParticipation(tx, actor, id) : null
     return { id, registrationId }
   })
-  return result
+  return { ...result, warning: result.registrationId ? await notMemberWarning(result.registrationId) : null }
 })

@@ -551,6 +551,19 @@ export function resolveRegistrationId(actor: Actor, registrationId: number | und
 }
 
 /** Mitmachen darf, wer auf unserem Discord-Server ist; 409 mit code „not_member“, sonst Beitritt über /auth/discord?join=1 */
+/**
+ * Für die Orga: Hinweis, wenn jemand nicht auf unserem Discord-Server ist (Event-Rolle und DMs gehen dann nicht).
+ * Blockiert nichts: die Orga darf eintragen und schickt die Infos zur Not selbst. null = Mitglied, Demo oder unbekannt.
+ */
+export async function notMemberWarning(registrationId: number) {
+  const reg = findRegistrationById(useDb(), registrationId)
+  if (!reg) return null
+  if (!reg.discordId) return `${reg.nick} hat keine Discord-ID: Event-Rolle und Nachrichten gehen nicht.`
+  if (isDemoId(reg.discordId)) return null
+  if (await memberStatus(reg.discordId) !== false) return null
+  return `${reg.nick} ist nicht auf unserem Discord-Server: Event-Rolle und Nachrichten gehen erst nach dem Beitritt. Bitte einladen oder die Infos von Hand schicken.`
+}
+
 export async function requireGuildMember(discordId: string) {
   if (isDemoId(discordId)) return
   if (!discordConfigured()) {

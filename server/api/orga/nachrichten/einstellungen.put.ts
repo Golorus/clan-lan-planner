@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const auto = z.object({ enabled: z.boolean(), body: z.string().trim().min(1).max(1900) })
-const kinds = ['registrierung', 'umsetzung', 'erinnerung_offen', 'erinnerung_platz', 'erinnerung_buchung', 'buchung', 'absage_kontakt', 'angebot', 'nachgerueckt_kontakt', 'bereich'] as const
+const kinds = ['registrierung', 'umsetzung', 'erinnerung_offen', 'erinnerung_platz', 'erinnerung_buchung', 'buchung', 'absage_kontakt', 'angebot', 'nachgerueckt_kontakt', 'bereich', 'unerreichbar_kontakt'] as const
 
 /** Automatische Nachrichten ein-/ausschalten und Text ändern (nur die mitgeschickten Arten) */
 export default defineEventHandler(async (event) => {

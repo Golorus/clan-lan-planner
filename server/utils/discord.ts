@@ -14,6 +14,7 @@ export class DiscordError extends Error {
 
 /** Was Discord-Fehler für die Orga bedeuten */
 function describe(status: number, code: number | undefined, message: string) {
+  if (code === 50278) return 'Discord lässt keine Direktnachricht zu: die Person ist nicht auf unserem Discord-Server (kein gemeinsamer Server).'
   if (code === 50007) return 'Discord lässt keine Direktnachricht zu (DMs gesperrt oder nicht mehr auf dem Server).'
   if (code === 10013) return 'Diesen Discord-Benutzer gibt es nicht.'
   if (code === 10007) return 'Nicht auf unserem Discord-Server.'
@@ -441,6 +442,25 @@ export function channelErrorText(e: unknown) {
     return e.message
   }
   return e instanceof Error ? e.message : String(e)
+}
+
+/** IDs aller Mitglieder kurz merken: /orga › Teilnehmer zeigt, wer nicht (mehr) auf dem Server ist */
+const MEMBER_IDS_TTL_MS = 5 * 60_000
+let memberIdsCache: { ids: Set<string>, at: number } | null = null
+
+/** Alle Mitglieder-IDs unseres Servers; null = unbekannt (Bot nicht eingerichtet oder Discord nicht erreichbar) */
+export async function guildMemberIds() {
+  if (!discordConfigured()) return null
+  if (memberIdsCache && Date.now() - memberIdsCache.at < MEMBER_IDS_TTL_MS) return memberIdsCache.ids
+  try {
+    const ids = new Set((await memberAvatars()).keys())
+    memberIdsCache = { ids, at: Date.now() }
+    return ids
+  }
+  catch (e) {
+    console.error('[discord] Mitgliederliste nicht abrufbar:', e instanceof Error ? e.message : e)
+    return null
+  }
 }
 
 /** Avatar-Hashes aller Mitglieder unseres Servers (seitenweise, braucht den „Server Members Intent“) */

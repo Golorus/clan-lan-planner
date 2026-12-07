@@ -51,6 +51,8 @@ const env = {
   NUXT_DISCORD_EVENT_ROLE_ID: '',
   // die Ampel-Tests erwarten die Stufen des Planners, nicht den Umfang des einbindenden Projekts
   NUXT_SETUP_SCOPE: '',
+  // der Import-Test braucht Leute ohne Discord-ID, auch wenn das einbindende Projekt sie überspringt
+  NUXT_IMPORT_REQUIRES_DISCORD: '',
 }
 
 const log = createWriteStream(LOG)

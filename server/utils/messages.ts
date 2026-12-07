@@ -20,11 +20,16 @@ const MAX_ATTEMPTS = 3
 const RETRY_MS = 5 * 60_000
 
 export type AutoKind = 'registrierung' | 'umsetzung' | 'erinnerung_offen' | 'erinnerung_platz' | 'erinnerung_buchung'
-  | 'buchung' | 'absage_kontakt' | 'angebot' | 'nachgerueckt_kontakt' | 'bereich'
+  | 'buchung' | 'absage_kontakt' | 'angebot' | 'nachgerueckt_kontakt' | 'bereich' | 'unerreichbar_kontakt'
 /** kontakt_offen: Übersicht der offenen Leute an eine Kontaktperson, per Knopf in /orga › Nachrichten (Text steht schon fertig drin) */
 export type MessageKind = 'manuell' | 'kontakt_offen' | AutoKind
 export interface AutoSetting { enabled: boolean, body: string }
 export type MessageSettings = Record<AutoKind, AutoSetting>
+
+/** Nachrichten an die Kontaktperson selbst: scheitern sie, wird niemand weiter benachrichtigt */
+const TO_CONTACT_KINDS: MessageKind[] = ['absage_kontakt', 'nachgerueckt_kontakt', 'unerreichbar_kontakt', 'kontakt_offen']
+/** Discord nimmt die DM nicht an: gesperrte DMs (50007) oder kein gemeinsamer Server (50278) */
+const unreachable = (e: unknown) => e instanceof DiscordError && (e.code === 50007 || e.code === 50278)
 
 /** Nachrichten, die den Buchungscode enthalten dürfen */
 const CODE_KINDS: MessageKind[] = ['buchung', 'erinnerung_buchung']
@@ -42,6 +47,7 @@ export const MESSAGE_KINDS: Record<AutoKind, string> = {
   angebot: 'Platzangebot an die Warteliste',
   nachgerueckt_kontakt: 'An die Kontaktperson, wenn jemand nachrückt',
   bereich: 'Platz außerhalb des gemeldeten Bereichs',
+  unerreichbar_kontakt: 'An die Kontaktperson, wenn jemand per Discord nicht erreichbar ist',
 }
 
 const DEFAULT_SETTINGS: MessageSettings = {
@@ -54,6 +60,7 @@ const DEFAULT_SETTINGS: MessageSettings = {
   absage_kontakt: { enabled: true, body: 'Hallo {kontakt}, {nick} hat für {event} abgesagt. Platz {platz} ist wieder frei.' },
   angebot: { enabled: true, body: 'Hallo {nick}, bei {event} ist ein Platz frei geworden. Willst du dabei sein? Bitte bis {angebot_bis} mit den Knöpfen annehmen oder ablehnen, danach geht er an den Nächsten auf der Warteliste. Nach dem Annehmen suchst du dir hier einen freien Platz aus: {link}' },
   nachgerueckt_kontakt: { enabled: true, body: 'Hallo {kontakt}, {nick} ist für {event} von der Warteliste nachgerückt und sucht sich jetzt einen Platz aus.' },
+  unerreichbar_kontakt: { enabled: true, body: 'Hallo {kontakt}, der Bot erreicht {nick} für {event} nicht per Discord: {nick} ist nicht auf unserem Discord-Server oder hat Direktnachrichten ausgeschaltet. Sag {nick} bitte direkt Bescheid, damit keine Info verloren geht (Stand im Planner: {link}).' },
   bereich: { enabled: true, body: 'Hallo {nick}, für {event} steht jetzt fest, in welchem Bereich wir sitzen. Dein bisheriger Platz {platz} liegt leider außerhalb – such dir bitte im Planner einen freien Platz im Bereich aus: {link}' },
 }
 
@@ -349,6 +356,7 @@ async function runWorker() {
         }
         else {
           db.update(D).set({ status: 'fehler', text: stored, error, attempts }).where(eq(D.id, next.id)).run()
+          if (reg && unreachable(e) && next.discordId === reg.discordId && !TO_CONTACT_KINDS.includes(next.kind)) tellContact(reg)
         }
       }
       await new Promise(r => setTimeout(r, PAUSE_MS))
@@ -361,6 +369,17 @@ async function runWorker() {
     running = false
     scheduleNext()
   }
+}
+
+/**
+ * Die Person ist per DM nicht erreichbar: ihre Kontaktperson bekommt einmal je Event Bescheid (abschaltbar in
+ * /orga › Nachrichten), damit sie die Info direkt weitergibt. Ist die Kontaktperson die Person selbst, entfällt es.
+ */
+function tellContact(reg: NonNullable<ReturnType<typeof findRegistrationById>>) {
+  const db = useDb()
+  const contact = reg.contactId ? db.select().from(tables.contacts).where(eq(tables.contacts.id, reg.contactId)).get() : null
+  if (!contact || contact.discordId === reg.discordId) return
+  queueMessage(db, { kind: 'unerreichbar_kontakt', registrationId: reg.id, to: { discordId: contact.discordId, nick: contact.nick }, dedupeKey: `unerreichbar:${reg.eventId}:${reg.id}` })
 }
 
 /** Nächste verzögerte Nachricht (z. B. Umsetzung in 60 s) einplanen */
