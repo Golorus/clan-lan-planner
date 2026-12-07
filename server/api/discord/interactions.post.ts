@@ -103,6 +103,10 @@ export default defineEventHandler(async (event) => {
     }
 
     if (action.kind === 'status') {
+      // Zusagen per Knopf (z. B. aus einer alten DM) nur, solange die Person auf unserem Discord-Server ist
+      if (action.status === 'zugesagt' && !isDemoId(userId) && await memberStatus(userId) === false) {
+        return reply('Mitmachen können nur Mitglieder unseres Discord-Servers. Tritt bitte zuerst wieder bei.')
+      }
       const r = setStatusByButton(userId, action.registrationId, action.status)
       if (action.status === 'zugesagt') {
         return done(it.message?.content, r.changed ? '✅ Super, du bist dabei! Such dir jetzt deinen Platz aus.' : 'ℹ️ Du hattest schon zugesagt.', [link('Platz wählen', appUrl())])

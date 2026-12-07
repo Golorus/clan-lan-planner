@@ -50,6 +50,8 @@ export default defineEventHandler(async (event) => {
     if (Object.keys(person).length) tx.update(P).set({ ...person, updatedAt: new Date() }).where(eq(P.id, reg.personId)).run()
     if (changes.length) writeLog(tx, ev.id, actor, { action: 'geändert', registration: { id: reg.id, nick: person.nick ?? reg.nick }, detail: changes.join(', ') })
   })
-  if (body.status !== undefined) setStatus(leader, id, body.status)
-  return { ok: true }
+  const changed = body.status !== undefined && setStatus(leader, id, body.status).changed
+  // nicht auf unserem Discord-Server: eintragen geht trotzdem, die Orga bekommt einen Hinweis
+  const warning = changed && body.status === 'zugesagt' ? await notMemberWarning(id) : null
+  return { ok: true, warning }
 })

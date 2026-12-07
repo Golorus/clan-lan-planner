@@ -1,5 +1,5 @@
 /** Anlässe der automatischen Nachrichten (Einstellungen unter Orga › Nachrichten, Anzeige im Protokoll) */
-export type AutoMessageKind = 'registrierung' | 'umsetzung' | 'erinnerung_offen' | 'erinnerung_platz' | 'erinnerung_buchung' | 'buchung' | 'absage_kontakt' | 'angebot' | 'nachgerueckt_kontakt' | 'bereich'
+export type AutoMessageKind = 'registrierung' | 'umsetzung' | 'erinnerung_offen' | 'erinnerung_platz' | 'erinnerung_buchung' | 'buchung' | 'absage_kontakt' | 'angebot' | 'nachgerueckt_kontakt' | 'bereich' | 'unerreichbar_kontakt'
 
 /** Anlass, Bezeichnung, Erklärung, darf ausgeschaltet werden? (Angebote und Buchungsfreigabe gehen immer raus) */
 export const AUTO_MESSAGE_KINDS: [AutoMessageKind, string, string, boolean][] = [
@@ -12,6 +12,7 @@ export const AUTO_MESSAGE_KINDS: [AutoMessageKind, string, string, boolean][] = 
   ['absage_kontakt', 'Absage an die Kontaktperson', '{kontakt} ist die Kontaktperson, {nick} wer abgesagt hat, {platz} der frei gewordene Platz.', true],
   ['angebot', 'Platzangebot (Warteliste)', 'Mit {angebot_bis} und den Knöpfen „Platz annehmen“ / „Ablehnen“. Geht immer raus.', false],
   ['nachgerueckt_kontakt', 'Nachgerückt, an die Kontaktperson', '{kontakt} ist die Kontaktperson, {nick} wer nachgerückt ist.', true],
+  ['unerreichbar_kontakt', 'Nicht erreichbar, an die Kontaktperson', 'Wenn der Bot jemandem keine DM schicken kann (nicht auf unserem Server oder DMs aus), einmal je Event; {kontakt} ist die Kontaktperson, {nick} die Person.', true],
   ['bereich', 'Platz außerhalb des gemeldeten Bereichs', 'Beim Fixieren des Bereichs an alle, die außerhalb saßen; {platz} ist der bisherige Platz. Geht immer raus.', false],
 ]
 
