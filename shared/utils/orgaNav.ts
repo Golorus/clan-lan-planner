@@ -14,12 +14,12 @@ export const ORGA_GROUPS: OrgaGroup[] = [
   ] },
   { label: 'Kommunikation', pages: [
     { to: '/orga/nachrichten', label: 'Nachrichten' },
+    { to: '/orga/protokoll', label: 'Protokoll' },
     { to: '/orga/discord', label: 'Discord' },
   ] },
   { label: 'Verwaltung', pages: [
     { to: '/orga/events', label: 'Events' },
     { to: '/orga/kontakte', label: 'Kontaktpersonen' },
-    { to: '/orga/protokoll', label: 'Protokoll' },
     { to: '/orga/daten', label: 'Import/Export' },
   ] },
 ]

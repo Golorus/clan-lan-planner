@@ -114,7 +114,7 @@ async function createEvent(fields: EventFields) {
           <NuxtLink to="/orga/sitzplan"><strong>{{ people.filter(p => !p.seat).length }}</strong><span>ohne Platz</span></NuxtLink>
           <NuxtLink to="/orga/sitzplan"><strong>{{ plan?.rows.length ?? 0 }}</strong><span>Reihen · {{ (plan?.rows.length ?? 0) * 40 }} Plätze</span></NuxtLink>
           <NuxtLink to="/orga/kontakte"><strong>{{ plan?.contacts.length ?? 0 }}</strong><span>Kontaktpersonen</span></NuxtLink>
-          <NuxtLink to="/orga/nachrichten" :class="{ bad: failed }"><strong>{{ failed }}</strong><span>Nachrichten fehlgeschlagen</span></NuxtLink>
+          <NuxtLink :to="failed ? '/orga/protokoll?typ=fehler' : '/orga/protokoll?typ=nachrichten'" :class="{ bad: failed }"><strong>{{ failed }}</strong><span>Nachrichten fehlgeschlagen</span></NuxtLink>
         </div>
         <div class="row">
           <span>Bedarfsabfrage <span class="badge" :class="plan?.event?.phase === 'abfrage' ? 'ok' : ''">{{ plan?.event?.phase === 'abfrage' ? 'läuft' : plan?.event?.phase === 'nachher' ? (current.registrationOpen ? 'Frist vorbei' : 'geschlossen') : 'noch nicht geöffnet' }}</span>
