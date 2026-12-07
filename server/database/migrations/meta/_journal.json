@@ -92,6 +92,20 @@
       "when": 1794485035706,
       "tag": "0012_spielrunden",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796165707322,
+      "tag": "0013_sprachkanal",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796649569621,
+      "tag": "0014_spielrunde_event",
+      "breakpoints": true
     }
   ]
 }

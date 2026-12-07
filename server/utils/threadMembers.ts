@@ -1,5 +1,5 @@
 /**
- * Wer gehört in den privaten Thread eines Events? Orga und Kontaktpersonen immer, dazu alle Zugesagten
+ * Wer gehört in den privaten Thread eines Events? Orga (und, wenn eingestellt, Kontaktpersonen) immer, dazu alle Zugesagten
  * (= wer die Event-Rolle hat). Reiner Code ohne Nuxt-Auto-Imports (vitest).
  *
  * Entfernt wird nur, wen der Planner kennt und der nicht (mehr) zugesagt hat (removable). Wen jemand in Discord

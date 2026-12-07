@@ -46,7 +46,7 @@ export const events = sqliteTable('events', {
   description: text('description').notNull().default(''),
   /** Discord-Event (Scheduled Event), das aus diesem Event erzeugt wurde */
   discordEventId: text('discord_event_id'),
-  /** Ankündigung im gewählten Kanal (Kanal und Nachricht) und der private Thread dazu */
+  /** Ankündigung im gewählten Kanal (Kanal und Nachricht) und der Thread dazu */
   announceChannelId: text('announce_channel_id'),
   announceMessageId: text('announce_message_id'),
   discordThreadId: text('discord_thread_id'),
@@ -250,6 +250,8 @@ export const games = sqliteTable('games', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   /** ohne Groß-/Kleinschreibung eindeutig (geprüft in findGame) */
   name: text('name').notNull(),
+  /** Link zum Spiel (z. B. Steam-Shopseite), als Knopf unter jeder Karte des Spiels */
+  link: text('link'),
   createdBy: text('created_by'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
 })
@@ -290,6 +292,13 @@ export const gameRounds = sqliteTable('game_rounds', {
   /** Erinnerung „gleich geht's los“: wann fällig und wann verschickt */
   remindAt: integer('remind_at', { mode: 'timestamp' }),
   remindedAt: integer('reminded_at', { mode: 'timestamp' }),
+  /** Sprachkanal, den der Bot für diese Runde angelegt hat (nur solche löscht er wieder); null = keiner oder schon gelöscht */
+  voiceChannelId: text('voice_channel_id'),
+  /** feste Runde: als Discord-Event mit dem Sprachkanal anlegen (nur Orga) */
+  asEvent: integer('as_event', { mode: 'boolean' }).notNull().default(false),
+  /** Discord-Event (Scheduled Event) der Runde und wann der Bot es gestartet hat; null = keins bzw. noch nicht */
+  discordEventId: text('discord_event_id'),
+  eventStartedAt: integer('event_started_at', { mode: 'timestamp' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
 }, t => [index('game_rounds_status_idx').on(t.status, t.startsAt)])
 

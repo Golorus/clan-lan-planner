@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNull, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import {
-  gameChoiceLabel, MAX_AHEAD_MS, MAX_PLAYERS, OPEN_AFTER_START_MS, parseRoundButton, parseRoundTime, REMIND_BEFORE_MS,
-  remindAtFor, roundButtons, roundCardText, roundTitle, sortGames, type GameStat, type RoundView,
+  gameChoiceLabel, MAX_AHEAD_EVENT_MS, MAX_AHEAD_MS, MAX_PLAYERS, MAX_VOICE_CHANNELS, OPEN_AFTER_START_MS, parseRoundButton, parseRoundLink, parseRoundTime, REMIND_BEFORE_MS,
+  remindAtFor, roundButtons, roundCardText, roundTitle, sortGames, voiceChannelName, VOICE_KEEP_MS, voiceDue, type GameStat, type RoundView,
 } from '../../shared/spielrunden'
 import type { ButtonPress, CommandInteraction, DiscordCommand } from '../../../../server/utils/discordCommands'
 
@@ -10,11 +10,14 @@ import type { ButtonPress, CommandInteraction, DiscordCommand } from '../../../.
  * (/orga › Spiele), Knöpfe „Bin dabei“, „Raus“, „Absagen“. Ist eine Runde voll, macht „Bin dabei“ die nächste auf.
  * 15 Minuten vor dem Start erinnert der Bot die Spieler im Kanal; 30 Minuten nach dem Start gilt sie als gespielt.
  * Mitmachen dürfen Zugesagte des aktuellen Events und die Orga. Text und Knöpfe: ../../shared/spielrunden.ts.
+ * Ist eine Kategorie für Sprachkanäle gewählt, bekommt jede Runde einen eigenen Sprachkanal mit ihrem Namen. Der Bot löscht
+ * ihn bei „Runde beendet“, beim Absagen und spätestens 4 Stunden nach dem Start (Takt, auch gleich nach dem Start des Servers).
+ * Er fasst nur Kanäle an, deren ID er beim Anlegen gespeichert hat. Wer im Kanal ist, sieht der Bot nicht (kein Gateway).
  */
 
 const STRING = 3
 const INTEGER = 4
-const SUB = 1
+const BOOLEAN = 5
 const MESSAGE = 4
 const UPDATE_MESSAGE = 7
 const EPHEMERAL = 64
@@ -28,20 +31,45 @@ const reply = (text: string) => ({ type: MESSAGE, data: { content: text.slice(0,
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
 const same = (a: string, b: string) => norm(a).toLocaleLowerCase('de') === norm(b).toLocaleLowerCase('de')
 
-/** Einstellungen des Moduls (settings, Schlüssel „gamePlanner“): Kanal für die Karten aus /orga › Spiele */
-export function playChannelId(): string | null {
+interface GamePlannerSettings { channelId: string | null, voiceCategoryId: string | null }
+
+const discordId = (v: unknown) => typeof v === 'string' && /^\d{5,25}$/.test(v.trim()) ? v.trim() : null
+
+/**
+ * Einstellungen des Moduls (settings, Schlüssel „gamePlanner“): Spielkanal für die Karten und Kategorie für die
+ * Sprachkanäle, beides aus /orga › Spiele. Was dort nicht gesetzt ist, kommt aus der .env
+ * (NUXT_GAME_PLANNER_CHANNEL_ID, NUXT_GAME_PLANNER_VOICE_CATEGORY_ID), z. B. für eine Testseite mit frischer Datenbank.
+ */
+function settings(): GamePlannerSettings {
   const row = useDb().select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
-  const id = row ? (JSON.parse(row.value) as { channelId?: unknown }).channelId : null
-  return typeof id === 'string' && /^\d{5,25}$/.test(id) ? id : null
+  const saved = row ? JSON.parse(row.value) as Partial<Record<keyof GamePlannerSettings, unknown>> : {}
+  const env = (useRuntimeConfig().gamePlanner ?? {}) as Partial<Record<keyof GamePlannerSettings, unknown>>
+  return {
+    channelId: discordId(saved.channelId) ?? discordId(env.channelId),
+    voiceCategoryId: discordId(saved.voiceCategoryId) ?? discordId(env.voiceCategoryId),
+  }
 }
 
-export function savePlayChannelId(channelId: string | null) {
-  const value = JSON.stringify({ channelId })
+export function playChannelId(): string | null {
+  return settings().channelId
+}
+
+export function voiceCategoryId(): string | null {
+  return settings().voiceCategoryId
+}
+
+export function saveGamePlannerSettings(patch: Partial<GamePlannerSettings & { seeded: string[] }>) {
+  const row = useDb().select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
+  const value = JSON.stringify({ ...(row ? JSON.parse(row.value) as object : {}), ...patch })
   useDb().insert(tables.settings).values({ key: 'gamePlanner', value }).onConflictDoUpdate({ target: tables.settings.key, set: { value } }).run()
 }
 
+/**
+ * Darf der Bot selbst posten und Sprachkanäle anlegen? Sobald er eingerichtet ist, auch im Demo-Betrieb: Die QA-Seite
+ * hat einen eigenen Test-Bot auf einem Test-Server, und ohne ihn ließen sich Spielkanal und Sprachkanäle dort nicht prüfen.
+ */
 function botCanPost() {
-  return discordConfigured() && !demoMode()
+  return discordConfigured()
 }
 
 /** Zugesagt zum aktuellen Event oder Orga */
@@ -68,6 +96,87 @@ function activeModes(gameId: number) {
 
 function findMode(gameId: number, name: string) {
   return useDb().select().from(M).where(eq(M.gameId, gameId)).all().find(m => same(m.name, name)) ?? null
+}
+
+// ── Spieleliste pflegen (Orga-Seite) ──
+
+const fail = (statusMessage: string, statusCode = 400) => createError({ statusCode, statusMessage })
+const cleanName = (s: string) => norm(s).slice(0, 60)
+
+function checkSeats(max: number, min: number | null) {
+  if (!Number.isInteger(max) || max < 1 || max > MAX_PLAYERS) throw fail(`Plätze: 1 bis ${MAX_PLAYERS}.`)
+  if (min !== null && (!Number.isInteger(min) || min < 1 || min > max)) throw fail('„Ab“ muss zwischen 1 und den Plätzen liegen.')
+}
+
+/** Alle Spiele mit ihren aktiven Modi, auch Spiele ohne Modus (zum Ergänzen) */
+export function gameCatalog() {
+  const db = useDb()
+  const modes = db.select().from(M).where(eq(M.archived, false)).orderBy(asc(M.maxPlayers), asc(M.name)).all()
+  return db.select().from(G).all()
+    .map(g => ({ id: g.id, name: g.name, link: g.link, modes: modes.filter(m => m.gameId === g.id).map(m => ({ id: m.id, name: m.name, max: m.maxPlayers, min: m.minPlayers })) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+}
+
+/**
+ * Spiel umbenennen und/oder Link setzen (z. B. Steam-Shopseite; leer = keiner). Ein anderes Spiel mit dem Namen
+ * darf es nicht geben. Nicht mitgeschickt = bleibt.
+ */
+export function updateGame(id: number, o: { name?: string, link?: string | null }) {
+  const db = useDb()
+  if (!db.select().from(G).where(eq(G.id, id)).get()) throw fail('Spiel nicht gefunden.', 404)
+  const patch: Partial<typeof G.$inferInsert> = {}
+  if (o.name !== undefined) {
+    const n = cleanName(o.name)
+    if (!n) throw fail('Name fehlt.')
+    const other = findGame(n)
+    if (other && other.id !== id) throw fail(`„${other.name}“ gibt es schon.`, 409)
+    patch.name = n
+  }
+  if (o.link !== undefined) {
+    const l = parseRoundLink(o.link)
+    if ('error' in l) throw fail(l.error)
+    patch.link = l.link
+  }
+  if (Object.keys(patch).length) db.update(G).set(patch).where(eq(G.id, id)).run()
+}
+
+/**
+ * Modus hinzufügen. Ein unbekanntes Spiel wird dabei angelegt. Gab es den Modus schon (auch entfernt), wird er
+ * mit den neuen Plätzen zurückgeholt, statt doppelt angelegt.
+ */
+export function addMode(o: { game: string, name: string, max: number, min: number | null }, by: string | null) {
+  const gameName = cleanName(o.game)
+  const name = cleanName(o.name)
+  if (!gameName || !name) throw fail('Spiel und Modus brauchen einen Namen.')
+  checkSeats(o.max, o.min)
+  const db = useDb()
+  return db.transaction((tx) => {
+    const game = findGame(gameName) ?? tx.insert(G).values({ name: gameName, createdBy: by, createdAt: new Date() }).returning().get()
+    const old = findMode(game.id, name)
+    if (old && !old.archived) throw fail(`${game.name} hat „${old.name}“ schon.`, 409)
+    if (old) tx.update(M).set({ archived: false, maxPlayers: o.max, minPlayers: o.min }).where(eq(M.id, old.id)).run()
+    else tx.insert(M).values({ gameId: game.id, name, maxPlayers: o.max, minPlayers: o.min }).run()
+    return game.id
+  })
+}
+
+/** Modus umbenennen und Plätze ändern; gilt für neue Runden */
+export function updateMode(id: number, o: { name: string, max: number, min: number | null }) {
+  const db = useDb()
+  const mode = db.select().from(M).where(eq(M.id, id)).get()
+  if (!mode || mode.archived) throw fail('Modus nicht gefunden.', 404)
+  const name = cleanName(o.name)
+  if (!name) throw fail('Name fehlt.')
+  checkSeats(o.max, o.min)
+  const other = findMode(mode.gameId, name)
+  if (other && other.id !== id) throw fail(`„${other.name}“ gibt es bei diesem Spiel schon${other.archived ? ' (entfernt; neu hinzufügen holt ihn zurück)' : ''}.`, 409)
+  db.update(M).set({ name, maxPlayers: o.max, minPlayers: o.min }).where(eq(M.id, id)).run()
+}
+
+/** Modus aus der Auswahl nehmen; gespielte Runden bleiben im Verlauf */
+export function removeMode(id: number) {
+  const r = useDb().update(M).set({ archived: true }).where(eq(M.id, id)).run()
+  if (!r.changes) throw fail('Modus nicht gefunden.', 404)
 }
 
 /** Das Event „letztes Mal“: das jüngste andere Event, in dem schon gespielt wurde */
@@ -102,24 +211,37 @@ export function gameStats() {
   return { games: sortGames(out), lastEventName: last ? db.select({ name: tables.events.name }).from(tables.events).where(eq(tables.events.id, last)).get()?.name ?? null : null }
 }
 
-/** Spiele aus runtimeConfig.gamesSeed anlegen, die es noch nicht gibt; Bestehendes bleibt unangetastet */
+/**
+ * Spiele aus runtimeConfig.gamesSeed anlegen, die es noch nicht gibt; Bestehendes bleibt unangetastet. Jeder
+ * Seed-Name wird nur einmal angelegt (gemerkt in settings gamePlanner.seeded): Benennt die Orga „Dota 2“ in
+ * Orga › Spiele um, kommt es beim nächsten Start nicht als zweites Spiel zurück.
+ */
 export function seedGames() {
-  const seed = useRuntimeConfig().gamesSeed as { name?: unknown, modes?: { name?: unknown, max?: unknown, min?: unknown }[] }[] | undefined
+  const seed = useRuntimeConfig().gamesSeed as { name?: unknown, link?: unknown, modes?: { name?: unknown, max?: unknown, min?: unknown }[] }[] | undefined
   if (!Array.isArray(seed)) return 0
   const db = useDb()
+  const row = db.select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
+  const saved = row ? JSON.parse(row.value) as { seeded?: unknown } : {}
+  const seeded = new Set(Array.isArray(saved.seeded) ? saved.seeded.filter((x): x is string => typeof x === 'string') : [])
+  const key = (n: string) => norm(n).toLocaleLowerCase('de')
+  const before = seeded.size
   let added = 0
   for (const g of seed) {
     const name = norm(String(g?.name ?? '')).slice(0, 60)
     const modes = (Array.isArray(g?.modes) ? g.modes : [])
       .map(m => ({ name: norm(String(m?.name ?? '')).slice(0, 60), max: Number(m?.max), min: m?.min === undefined ? null : Number(m.min) }))
       .filter(m => m.name && Number.isInteger(m.max) && m.max >= 1 && m.max <= MAX_PLAYERS)
-    if (!name || !modes.length || findGame(name)) continue
+    if (!name || !modes.length || seeded.has(key(name))) continue
+    seeded.add(key(name))
+    if (findGame(name)) continue
     db.transaction((tx) => {
-      const row = tx.insert(G).values({ name, createdAt: new Date() }).returning().get()
+      const link = typeof g?.link === 'string' ? parseRoundLink(g.link) : { link: null }
+      const row = tx.insert(G).values({ name, link: 'link' in link ? link.link : null, createdAt: new Date() }).returning().get()
       for (const m of modes) tx.insert(M).values({ gameId: row.id, name: m.name, maxPlayers: m.max, minPlayers: m.min && Number.isInteger(m.min) && m.min > 0 ? Math.min(m.min, m.max) : null }).run()
     })
     added++
   }
+  if (seeded.size !== before) saveGamePlannerSettings({ seeded: [...seeded] })
   return added
 }
 
@@ -141,17 +263,27 @@ function nextInSeries(r: RoundRow) {
     .orderBy(asc(R.number)).all()
 }
 
+/** Die wievielte nicht abgesagte Runde dieses Spiels auf dieser LAN (nach Anlage-Reihenfolge) */
+function playedCount(r: RoundRow) {
+  return useDb().select({ n: sql<number>`count(*)` }).from(R).where(and(
+    eq(R.gameId, r.gameId), r.eventId == null ? isNull(R.eventId) : eq(R.eventId, r.eventId),
+    ne(R.status, 'abgesagt'), lte(R.id, r.id),
+  )).get()?.n ?? 1
+}
+
 export function roundView(r: RoundRow): RoundView {
   const db = useDb()
-  const game = db.select({ name: G.name }).from(G).where(eq(G.id, r.gameId)).get()?.name ?? '?'
+  const g = db.select({ name: G.name, link: G.link }).from(G).where(eq(G.id, r.gameId)).get()
+  const game = g?.name ?? '?'
   const mode = db.select({ name: M.name }).from(M).where(eq(M.id, r.modeId)).get()?.name ?? '?'
   const next = nextInSeries(r)[0]
   const prev = r.number > 1
     ? db.select().from(R).where(and(sql`coalesce(${R.seriesId}, ${R.id}) = ${r.seriesId ?? r.id}`, eq(R.number, r.number - 1))).get()
     : null
   return {
-    id: r.id, game, mode, number: r.number, startsAt: r.startsAt, maxPlayers: r.maxPlayers, minPlayers: r.minPlayers,
+    id: r.id, game, mode, number: r.number, played: r.status === 'abgesagt' ? undefined : playedCount(r), startsAt: r.startsAt, maxPlayers: r.maxPlayers, minPlayers: r.minPlayers,
     note: r.note, createdBy: r.createdBy, status: r.status, players: playersOf(r.id), nextUrl: messageUrl(next), prevUrl: messageUrl(prev),
+    voiceChannelId: r.voiceChannelId, link: g?.link ?? null, eventUrl: r.discordEventId ? discordEventUrl(r.discordEventId) : null,
   }
 }
 
@@ -164,7 +296,7 @@ function loadRound(id: number) {
   return useDb().select().from(R).where(eq(R.id, id)).get() ?? null
 }
 
-interface NewRound { gameId: number, modeId: number, startsAt: Date, maxPlayers: number, minPlayers: number | null, note: string | null, createdBy: string, seriesId?: number | null, number?: number }
+interface NewRound { gameId: number, modeId: number, startsAt: Date, maxPlayers: number, minPlayers: number | null, note: string | null, createdBy: string, seriesId?: number | null, number?: number, asEvent?: boolean }
 
 export function createRound(n: NewRound) {
   const db = useDb()
@@ -172,7 +304,7 @@ export function createRound(n: NewRound) {
   return db.transaction((tx) => {
     const r = tx.insert(R).values({
       eventId: currentEvent(tx)?.id ?? null, gameId: n.gameId, modeId: n.modeId, seriesId: n.seriesId ?? null, number: n.number ?? 1,
-      startsAt: n.startsAt, maxPlayers: n.maxPlayers, minPlayers: n.minPlayers, note: n.note, createdBy: n.createdBy,
+      startsAt: n.startsAt, maxPlayers: n.maxPlayers, minPlayers: n.minPlayers, note: n.note, createdBy: n.createdBy, asEvent: n.asEvent ?? false,
       remindAt: remindAtFor(n.startsAt, now), createdAt: now,
     }).returning().get()
     tx.insert(P).values({ roundId: r.id, discordId: n.createdBy, joinedAt: now }).run()
@@ -212,6 +344,127 @@ function remindNowIfFullAndSoon(r: RoundRow) {
   kickRoundTicker()
 }
 
+// ── Sprachkanal je Runde ──
+
+/** Sprachkanäle, die der Bot gerade für Runden hat */
+function openVoiceCount() {
+  return useDb().select({ n: sql<number>`count(*)` }).from(R).where(isNotNull(R.voiceChannelId)).get()?.n ?? 0
+}
+
+/**
+ * Sprachkanal für eine Runde anlegen (Name = Titel der Runde) und auf der Karte verlinken. Läuft nach der Antwort an
+ * Discord weiter, damit /spielen nicht auf zwei weitere Aufrufe warten muss. Ohne Kategorie, ohne Bot oder bei
+ * schon 10 offenen Kanälen gibt es keinen; die Runde geht trotzdem.
+ */
+async function openVoice(roundId: number) {
+  const categoryId = voiceCategoryId()
+  if (!categoryId || !botCanPost()) return
+  const r = loadRound(roundId)
+  if (!r || r.voiceChannelId || r.status !== 'offen') return
+  if (openVoiceCount() >= MAX_VOICE_CHANNELS) {
+    console.warn(`[spielrunden] schon ${MAX_VOICE_CHANNELS} Sprachkanäle offen, Runde ${r.id} bekommt keinen`)
+    return
+  }
+  try {
+    // Name mit Startzeit, bei Gleichstand hochgezählt: zwei Runden desselben Spiels sind so zu unterscheiden
+    const taken = useDb().select().from(R).where(isNotNull(R.voiceChannelId)).all().map(o => voiceChannelName(roundView(o)))
+    const id = await createVoiceChannel(categoryId, voiceChannelName(roundView(r), taken))
+    useDb().update(R).set({ voiceChannelId: id }).where(eq(R.id, r.id)).run()
+    if (r.asEvent) await openEvent(r.id)
+    // zwischendurch abgesagt? Dann gleich wieder weg
+    if (loadRound(r.id)?.status === 'abgesagt') await closeVoice(r.id)
+    else await refreshCard(r.id)
+  }
+  catch (e) {
+    console.error('[spielrunden] Sprachkanal nicht angelegt:', e instanceof Error ? e.message : e)
+  }
+}
+
+// ── Discord-Event für feste Runden (hängt am Sprachkanal) ──
+
+/** Event zur Runde anlegen; Ende = Start + 4 Stunden (so lange bleibt der Sprachkanal höchstens) */
+async function openEvent(roundId: number) {
+  const r = loadRound(roundId)
+  if (!r?.asEvent || !r.voiceChannelId || r.discordEventId || r.status !== 'offen') return
+  const v = roundView(r)
+  const card = messageUrl(r)
+  const description = [
+    r.note,
+    `Anmelden mit „Bin dabei“ auf der Karte${card ? `: ${card}` : ' im Spielkanal'}. „Interessiert“ hier im Event meldet nicht an.`,
+    v.link ? `Zum Spiel: ${v.link}` : null,
+  ].filter(Boolean).join('\n')
+  try {
+    const id = await createVoiceEvent({
+      channelId: r.voiceChannelId, name: roundTitle(v), description,
+      start: r.startsAt.toISOString(), end: new Date(r.startsAt.getTime() + VOICE_KEEP_MS).toISOString(),
+    })
+    useDb().update(R).set({ discordEventId: id }).where(eq(R.id, r.id)).run()
+  }
+  catch (e) {
+    console.error('[spielrunden] Discord-Event nicht angelegt:', e instanceof Error ? e.message : e)
+  }
+}
+
+/** Fällige Events starten: Discord zeigt sie dann als „Live“ und benachrichtigt, wer „Interessiert“ geklickt hat */
+async function startDueEvents(now: Date) {
+  const due = useDb().select().from(R).where(and(isNotNull(R.discordEventId), isNull(R.eventStartedAt), ne(R.status, 'abgesagt'), lte(R.startsAt, now))).all()
+  for (const r of due) {
+    useDb().update(R).set({ eventStartedAt: now }).where(eq(R.id, r.id)).run()
+    try {
+      await setScheduledEventStatus(r.discordEventId!, 2)
+    }
+    catch (e) {
+      console.error('[spielrunden] Discord-Event nicht gestartet:', e instanceof Error ? e.message : e)
+    }
+  }
+}
+
+/** Event beenden (lief schon) bzw. löschen (noch nicht gestartet, z. B. abgesagt); vor dem Löschen des Sprachkanals */
+async function closeEvent(r: RoundRow) {
+  if (!r.discordEventId) return
+  try {
+    if (r.eventStartedAt) await setScheduledEventStatus(r.discordEventId, 3)
+    else await deleteScheduledEvent(r.discordEventId)
+  }
+  catch (e) {
+    console.error('[spielrunden] Discord-Event nicht beendet:', e instanceof Error ? e.message : e)
+  }
+  useDb().update(R).set({ discordEventId: null }).where(eq(R.id, r.id)).run()
+}
+
+/** Nach einem Fehler beim Löschen erst nach einer Weile wieder versuchen (Rate-Limit, fehlendes Recht) */
+const voiceRetryAt = new Map<number, number>()
+const VOICE_RETRY_MS = 10 * 60_000
+
+/** Sprachkanal der Runde löschen (nur den gespeicherten) und die Karte neu zeichnen; false = Löschen ging nicht */
+async function closeVoice(roundId: number, redraw = true) {
+  const r = loadRound(roundId)
+  if (!r?.voiceChannelId) return true
+  await closeEvent(r)
+  try {
+    await deleteVoiceChannel(r.voiceChannelId)
+  }
+  catch (e) {
+    voiceRetryAt.set(r.id, Date.now() + VOICE_RETRY_MS)
+    console.error('[spielrunden] Sprachkanal nicht gelöscht:', e instanceof Error ? e.message : e)
+    return false
+  }
+  voiceRetryAt.delete(r.id)
+  useDb().update(R).set({ voiceChannelId: null }).where(eq(R.id, r.id)).run()
+  if (redraw) await refreshCard(r.id)
+  return true
+}
+
+/** Aufräumen: Sprachkanäle abgesagter Runden und solcher, die vor mehr als 4 Stunden begonnen haben */
+async function closeDueVoices(now: Date) {
+  if (!botCanPost()) return
+  const withVoice = useDb().select().from(R).where(isNotNull(R.voiceChannelId)).all()
+  for (const r of withVoice) {
+    if (!voiceDue(r, now) || (voiceRetryAt.get(r.id) ?? 0) > now.getTime()) continue
+    await closeVoice(r.id)
+  }
+}
+
 // ── Takt: Erinnerungen und Runden schließen ──
 
 let ticking = false
@@ -237,7 +490,8 @@ export async function roundTick(now = new Date()) {
       if (!players.length || !r.channelId || !botCanPost()) continue
       const v = roundView(r)
       const missing = r.minPlayers && players.length < r.minPlayers ? ` Es fehlen noch ${r.minPlayers - players.length}.` : ''
-      const text = `⏰ Gleich geht's los (<t:${Math.floor(r.startsAt.getTime() / 1000)}:R>): **${roundTitle(v)}**. Startet schon mal das Spiel!${missing}\n${players.map(id => `<@${id}>`).join(' ')}`
+      const voice = r.voiceChannelId ? ` Sprachkanal: <#${r.voiceChannelId}>` : ''
+      const text = `⏰ Gleich geht's los (<t:${Math.floor(r.startsAt.getTime() / 1000)}:R>): **${roundTitle(v)}**. Startet schon mal das Spiel!${voice}${missing}\n${players.map(id => `<@${id}>`).join(' ')}`
       try {
         await postChannelCard(r.channelId, text, { ping: players, replyTo: r.messageId })
       }
@@ -250,6 +504,8 @@ export async function roundTick(now = new Date()) {
       db.update(R).set({ status: playersOf(r.id).length ? 'gestartet' : 'abgesagt' }).where(eq(R.id, r.id)).run()
       await refreshCard(r.id)
     }
+    if (botCanPost()) await startDueEvents(now)
+    await closeDueVoices(now)
   }
   catch (e) {
     console.error('[spielrunden] Takt abgebrochen:', e)
@@ -289,10 +545,17 @@ async function handleSpielen(it: CommandInteraction) {
   if (!gameName) return reply('Welches Spiel? Zum Beispiel `/spielen spiel:Dota 2`.')
   if (seats !== null && (!Number.isInteger(seats) || seats < 2 || seats > MAX_PLAYERS)) return reply(`Plätze: 2 bis ${MAX_PLAYERS}.`)
 
+  // feste Runde als Discord-Event: nur Orga, braucht Bot und Sprachkanal-Kategorie (das Event hängt am Sprachkanal)
+  const asEvent = values.event === true
+  if (asEvent) {
+    if (!(await isLeader(it.userId))) return reply('Feste Runden als Discord-Event legt nur die Orga an. Ohne `event:` geht die Runde ganz normal.')
+    if (!botCanPost() || !voiceCategoryId()) return reply('Für ein Discord-Event braucht es den Bot und eine Kategorie für Sprachkanäle (Orga › Spiele), weil das Event am Sprachkanal der Runde hängt.')
+    if (openVoiceCount() >= MAX_VOICE_CHANNELS) return reply(`Es sind schon ${MAX_VOICE_CHANNELS} Sprachkanäle für Runden offen. Erst eine Runde beenden.`)
+  }
   const now = new Date()
-  const time = parseRoundTime(values.zeit === undefined ? '' : String(values.zeit), now)
+  const time = parseRoundTime(values.zeit === undefined ? '' : String(values.zeit), now, asEvent ? MAX_AHEAD_EVENT_MS : MAX_AHEAD_MS)
   if ('error' in time) return reply(time.error)
-  if (time.at.getTime() - now.getTime() > MAX_AHEAD_MS) return reply('Höchstens 24 Stunden im Voraus.')
+  if (asEvent && time.at.getTime() < now.getTime() + 2 * 60_000) return reply('Ein Discord-Event braucht eine Startzeit in der Zukunft, z. B. `zeit:Sa 20:00`.')
 
   const db = useDb()
   let game = findGame(gameName)
@@ -322,11 +585,12 @@ async function handleSpielen(it: CommandInteraction) {
     else return reply(`Welcher Modus? ${game.name} hat: ${modes.map(m => `${m.name} (${m.maxPlayers})`).join(', ')}. Wähl ihn bei \`modus:\` aus.`)
   }
 
-  const r = createRound({ gameId: game.id, modeId: mode.id, startsAt: time.at, maxPlayers: seats ?? mode.maxPlayers, minPlayers: mode.minPlayers, note, createdBy: it.userId })
+  const r = createRound({ gameId: game.id, modeId: mode.id, startsAt: time.at, maxPlayers: seats ?? mode.maxPlayers, minPlayers: mode.minPlayers, note, createdBy: it.userId, asEvent })
   try {
     if (await publishRound(r)) {
       const posted = loadRound(r.id)!
-      return reply(`✅ Deine Runde steht im Kanal: ${messageUrl(posted)}`)
+      void openVoice(r.id)
+      return reply(`✅ Deine Runde steht im Kanal: ${messageUrl(posted)}${asEvent ? '\n📅 Das Discord-Event mit Sprachkanal legt der Bot gleich an.' : ''}`)
     }
   }
   catch (e) {
@@ -342,11 +606,12 @@ export const spielenCommand: DiscordCommand = {
   name: 'spielen',
   description: 'Eine Spielrunde aufmachen: Spiel, Modus, Uhrzeit (Karte im Spielkanal)',
   options: [
-    { type: STRING, name: 'spiel', description: 'Welches Spiel (neues: einmal mit plätze: angeben)', required: true, autocomplete: true, max_length: 60 },
+    { type: STRING, name: 'spiel', description: 'Welches Spiel (neues einfach eintippen und plätze: angeben)', required: true, autocomplete: true, max_length: 60 },
     { type: STRING, name: 'modus', description: 'z. B. Wingman oder 5-Stack (Plätze merkt sich der Modus)', required: false, autocomplete: true, max_length: 60 },
-    { type: STRING, name: 'zeit', description: 'jetzt, 20:30 oder in 30 min (Standard: jetzt)', required: false, max_length: 20 },
+    { type: STRING, name: 'zeit', description: 'jetzt, 20:30, in 30 min; mit event: auch Sa 20:00 (Standard: jetzt)', required: false, max_length: 20 },
     { type: INTEGER, name: 'plätze', description: 'Nur für neue Spiele/Modi oder abweichend für diese Runde', required: false, min_value: 2, max_value: MAX_PLAYERS },
     { type: STRING, name: 'notiz', description: 'z. B. „nur Spaß, keine Ranked“', required: false, max_length: 100 },
+    { type: BOOLEAN, name: 'event', description: 'Nur Orga: feste Runde auch als Discord-Event mit Sprachkanal (zeit: z. B. Sa 20:00)', required: false },
   ],
   handle: handleSpielen,
 }
@@ -367,42 +632,13 @@ function gameList() {
   return text
 }
 
-async function handleSpiele(it: CommandInteraction) {
-  const { sub, values, focused } = commandArgs(it.data)
-  if (it.type === 4) return autocomplete(focused, values)
-  if (sub !== 'ändern') return reply(gameList())
-
-  if (!(await isLeader(it.userId))) return reply('Spiele ändern kann nur die Orga. Neue legt jeder mit `/spielen … plätze:` an.')
-  const game = findGame(String(values.spiel ?? ''))
-  if (!game) return reply('Dieses Spiel kenne ich nicht.')
-  const mode = findMode(game.id, String(values.modus ?? ''))
-  if (!mode) return reply(`${game.name} hat diesen Modus nicht.`)
-  const seats = values['plätze'] === undefined ? null : Number(values['plätze'])
-  const min = values.mindestens === undefined ? undefined : Number(values.mindestens)
-  if (seats === 0) {
-    useDb().update(M).set({ archived: true }).where(eq(M.id, mode.id)).run()
-    return reply(`🗑️ ${game.name} · ${mode.name} ist aus der Auswahl entfernt. Gespielte Runden bleiben im Verlauf.`)
-  }
-  const patch: Partial<typeof M.$inferInsert> = { archived: false }
-  if (seats !== null) patch.maxPlayers = seats
-  if (min !== undefined) patch.minPlayers = min || null
-  useDb().update(M).set(patch).where(eq(M.id, mode.id)).run()
-  const m = findMode(game.id, mode.name)!
-  return reply(`✅ ${game.name} · ${m.name}: ${m.maxPlayers} Plätze${m.minPlayers ? `, ab ${m.minPlayers}` : ''}. Gilt für neue Runden.`)
+async function handleSpiele() {
+  return reply(gameList())
 }
 
 export const spieleCommand: DiscordCommand = {
   name: 'spiele',
   description: 'Unsere Spiele mit Modi und was zuletzt gespielt wurde',
-  options: [
-    { type: SUB, name: 'liste', description: 'Alle Spiele, Modi und Plätze (nur für dich sichtbar)' },
-    { type: SUB, name: 'ändern', description: 'Nur Orga: Plätze eines Modus ändern oder ihn entfernen', options: [
-      { type: STRING, name: 'spiel', description: 'Spiel', required: true, autocomplete: true },
-      { type: STRING, name: 'modus', description: 'Modus', required: true, autocomplete: true },
-      { type: INTEGER, name: 'plätze', description: 'Neue Plätze; 0 = Modus aus der Auswahl nehmen', required: false, min_value: 0, max_value: MAX_PLAYERS },
-      { type: INTEGER, name: 'mindestens', description: 'So viele braucht es mindestens; 0 = egal', required: false, min_value: 0, max_value: MAX_PLAYERS },
-    ] },
-  ],
   handle: handleSpiele,
 }
 
@@ -421,6 +657,17 @@ export async function handleRoundButton(p: ButtonPress) {
     r = loadRound(r.id)!
   }
   const update = (row: RoundRow) => ({ type: UPDATE_MESSAGE, data: { ...card(row), allowed_mentions: { parse: [] } } })
+
+  // „Runde beendet“: Sprachkanal weg; geht für Mitspieler, Ersteller und Orga, sobald die Runde begonnen hat
+  if (btn.action === 'ende') {
+    if (r.status === 'abgesagt' || !r.voiceChannelId) return reply('Diese Runde hat keinen Sprachkanal mehr.')
+    if (!playersOf(r.id).includes(p.userId) && r.createdBy !== p.userId && !(await isLeader(p.userId))) return reply('Beenden können nur Mitspieler dieser Runde und die Orga.')
+    if (r.status === 'offen' && r.startsAt.getTime() > Date.now()) return reply('Die Runde hat noch nicht angefangen. Fällt sie aus: „Absagen“.')
+    if (!(await closeVoice(r.id, false))) return reply('Der Sprachkanal ließ sich gerade nicht löschen. Der Bot versucht es später noch einmal.')
+    if (r.status === 'offen') db.update(R).set({ status: 'gestartet' }).where(eq(R.id, r.id)).run()
+    return update(loadRound(r.id)!)
+  }
+
   if (r.status !== 'offen') return reply(r.status === 'abgesagt' ? 'Diese Runde ist abgesagt.' : 'Diese Runde läuft schon bzw. ist vorbei.')
 
   const players = playersOf(r.id)
@@ -429,13 +676,17 @@ export async function handleRoundButton(p: ButtonPress) {
   if (btn.action === 'raus') {
     if (!isIn) return reply('Du warst in dieser Runde nicht dabei.')
     db.delete(P).where(and(eq(P.roundId, r.id), eq(P.discordId, p.userId))).run()
-    if (players.length === 1) db.update(R).set({ status: 'abgesagt' }).where(eq(R.id, r.id)).run()
+    if (players.length === 1) {
+      db.update(R).set({ status: 'abgesagt' }).where(eq(R.id, r.id)).run()
+      void closeVoice(r.id, false)
+    }
     return update(loadRound(r.id)!)
   }
 
   if (btn.action === 'ab') {
     if (r.createdBy !== p.userId && !(await isLeader(p.userId))) return reply('Absagen kann nur, wer die Runde aufgemacht hat (oder die Orga). Selbst raus: „Raus“.')
     db.update(R).set({ status: 'abgesagt' }).where(eq(R.id, r.id)).run()
+    void closeVoice(r.id, false)
     const others = players.filter(id => id !== p.userId)
     if (others.length && r.channelId && botCanPost()) {
       const v = roundView(r)
@@ -471,7 +722,10 @@ export async function handleRoundButton(p: ButtonPress) {
     minPlayers: r.minPlayers, note: r.note, createdBy: p.userId, seriesId: r.seriesId ?? r.id, number: Number(lastNumber) + 1,
   })
   try {
-    if (await publishRound(round2)) return update(loadRound(r.id)!)
+    if (await publishRound(round2)) {
+      void openVoice(round2.id)
+      return update(loadRound(r.id)!)
+    }
   }
   catch (e) {
     console.error('[spielrunden] neue Runde nicht gepostet:', e instanceof Error ? e.message : e)
@@ -481,9 +735,12 @@ export async function handleRoundButton(p: ButtonPress) {
   return { type: MESSAGE, data: { ...card(round2), allowed_mentions: { parse: [] } } }
 }
 
-/** Für die Einrichtungs-Ampel: ist ein Spielkanal gewählt? */
+/** Für die Einrichtungs-Ampel: Spielkanal und Kategorie für Sprachkanäle gewählt? */
 export function playChannelCheck() {
   const ok = !!playChannelId()
-  return [{ key: 'play-channel', level: ok ? 'ok' as const : 'warn' as const, text: ok ? 'Spielkanal für /spielen gewählt.' : 'Kein Spielkanal für /spielen gewählt (/orga › Spiele); Karten erscheinen dann dort, wo der Befehl getippt wurde.' }]
+  const voice = !!voiceCategoryId()
+  return [
+    { key: 'play-channel', level: ok ? 'ok' as const : 'warn' as const, text: ok ? 'Spielkanal für /spielen gewählt.' : 'Kein Spielkanal für /spielen gewählt (/orga › Spiele); Karten erscheinen dann dort, wo der Befehl getippt wurde.' },
+    { key: 'play-voice', level: voice ? 'ok' as const : 'warn' as const, text: voice ? 'Jede Runde bekommt einen eigenen Sprachkanal.' : 'Keine Kategorie für Sprachkanäle gewählt (/orga › Spiele): Runden ohne eigenen Sprachkanal.' },
+  ]
 }
-

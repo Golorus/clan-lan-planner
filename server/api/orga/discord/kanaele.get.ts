@@ -12,5 +12,5 @@ export default defineEventHandler(async (event) => {
       error = channelErrorText(e)
     }
   }
-  return { botConfigured: discordConfigured(), channels, channelId: s.announceChannelId, body: s.announceBody, defaultBody: DEFAULT_ANNOUNCE, error }
+  return { botConfigured: discordConfigured(), channels, channelId: s.announceChannelId, body: s.announceBody, defaultBody: DEFAULT_ANNOUNCE, threadMode: s.threadMode, threadChannelId: s.threadChannelId, threadContacts: s.threadContacts, error }
 })
