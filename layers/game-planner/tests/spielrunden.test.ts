@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { utcToBerlinLocal } from '../../../shared/utils/eventTime'
 import {
-  gameChoiceLabel, MAX_AHEAD_EVENT_MS, parseRoundButton, parseRoundLink, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, voiceChannelName, voiceDue, type RoundView,
+  gameChoiceLabel, parseRoundButton, parseRoundLink, parseRoundTime, remindAtFor, roundButtons, roundCardText, sortGames, voiceChannelName, voiceDue, type RoundView,
 } from '../shared/spielrunden'
+
+/** parseRoundTime kann auch weiter voraus (Wochentag/Datum), /spielen selbst erlaubt 24 Stunden */
+const MAX_AHEAD_EVENT_MS = 14 * 24 * 60 * 60_000
 
 // Fr 20.11.2026, 19:00 in Berlin (Winterzeit, UTC+1)
 const NOW = new Date('2026-11-20T18:00:00Z')
