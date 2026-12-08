@@ -1,7 +1,8 @@
 /**
  * Modul „Game Planner“: gemeinsame Spielrunden vor Ort in Discord (/spielen, /spiele, Karten mit „Bin dabei“)
- * und /orga › Spiele (Spielkanal, Spieleliste). Die Tabellen liegen in der Migrationskette des Planners
- * (server/database/schema.ts: games, game_modes, game_rounds, game_round_players).
+ * und /orga › Spiele (Spielkanal, Spieleliste), dazu /orga › Programm (feste Programmpunkte je LAN, übernehmbar ins
+ * nächste Jahr). Die Tabellen liegen in der Migrationskette des Planners
+ * (server/database/schema.ts: games, game_modes, game_rounds, game_round_players, program_items).
  * Abschalten mit NUXT_PUBLIC_GAME_PLANNER=false.
  */
 export default defineNuxtConfig({

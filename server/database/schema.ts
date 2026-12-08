@@ -309,3 +309,31 @@ export const gameRoundPlayers = sqliteTable('game_round_players', {
   discordId: text('discord_id').notNull(),
   joinedAt: integer('joined_at', { mode: 'timestamp' }).notNull(),
 }, t => [uniqueIndex('game_round_players_round_user').on(t.roundId, t.discordId)])
+
+/**
+ * Programmpunkte eines Events (Game Planner › Programm): was jedes Jahr wieder stattfindet, z. B. ein Turnier,
+ * Flunkyball hinter dem Pavillon. Die Zeit steht relativ zur LAN (Tag 1 = Starttag des Events + Uhrzeit), damit
+ * „Programm vom letzten Event übernehmen“ alles aufs neue Datum schiebt. Getrennt von den spontanen Spielrunden.
+ */
+export const programItems = sqliteTable('program_items', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  eventId: integer('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  /** Art, nur zur Anzeige: online (Spiel am PC), offline (vor Ort), turnier */
+  kind: text('kind', { enum: ['online', 'offline', 'turnier'] }).notNull().default('online'),
+  description: text('description').notNull().default(''),
+  /** Tag der LAN (1 = Starttag) und Uhrzeit HH:mm (Berlin) */
+  day: integer('day').notNull().default(1),
+  time: text('time').notNull(),
+  /** Dauer in Minuten; null = offen (Discord-Event dann 2 Stunden) */
+  durationMin: integer('duration_min'),
+  /** Ort als Freitext, z. B. „Hinter dem Pavillon“ */
+  location: text('location').notNull().default(''),
+  /** beschriftete Links als JSON [{ label, url }], z. B. Spiel und Turnier-Tool */
+  links: text('links').notNull().default('[]'),
+  /** als Discord-Event anlegen (extern mit Ort) und dessen ID; null = keins */
+  asDiscordEvent: integer('as_discord_event', { mode: 'boolean' }).notNull().default(false),
+  discordEventId: text('discord_event_id'),
+  createdBy: text('created_by'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+}, t => [index('program_items_event_idx').on(t.eventId, t.day, t.time)])
