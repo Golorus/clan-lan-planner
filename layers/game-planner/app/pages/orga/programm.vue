@@ -65,6 +65,11 @@ async function save() {
 const remove = (it: Item) => call(`/api/orga/programm/${it.id}`, 'DELETE', undefined, `„${it.title}“ gelöscht.`)
 const copyLast = () => call('/api/orga/programm/uebernehmen', 'POST', { eventId: data.value!.event!.id })
 const syncDiscord = () => call('/api/orga/programm/discord', 'POST', { eventId: data.value!.event!.id })
+// ── fester Sprachkanal fürs Programm ──
+const { data: voice } = await useFetch('/api/orga/programm/kanaele', { key: 'orga-programm-kanaele', lazy: true, server: false })
+const voiceChannel = ref(data.value?.voiceChannelId ?? '')
+const voiceName = computed(() => voice.value?.channels.find(c => c.id === data.value?.voiceChannelId)?.name ?? null)
+const saveVoice = () => call('/api/orga/programm/kanal', 'PUT', { voiceChannelId: voiceChannel.value || null, eventId: data.value?.event?.id }, 'Gespeichert.')
 const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEvent || i.discordEventUrl) ?? false)
 </script>
 
@@ -94,6 +99,23 @@ const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEv
       <p v-if="note" class="small note" :class="{ err: isError }">{{ note }}</p>
     </section>
 
+    <section v-if="data?.botConfigured" class="card">
+      <h2>Sprachkanal fürs Programm</h2>
+      <p class="muted small">
+        Euer fester Sprachkanal, in dem Online-Programmpunkte stattfinden (z. B. „Event“). Discord-Events von Online-Spielen
+        und von Turnieren ohne Ort hängen dann an diesem Kanal. Offline-Punkte und Turniere mit Ort bleiben Events mit Ort.
+        Der Bot braucht im Kanal „Kanal ansehen“ und „Verbinden“.
+      </p>
+      <p v-if="voice?.error" class="err small">{{ voice.error }}</p>
+      <div v-else class="row">
+        <select v-model="voiceChannel" aria-label="Sprachkanal fürs Programm">
+          <option value="">kein Kanal (alle Events mit Ort)</option>
+          <option v-for="c in voice?.channels ?? []" :key="c.id" :value="c.id">🔊 {{ c.name }}</option>
+        </select>
+        <button class="btn" :disabled="busy || voiceChannel === (data.voiceChannelId ?? '')" @click="saveVoice">Speichern</button>
+      </div>
+    </section>
+
     <section v-if="formOpen" class="card">
       <h2>{{ editing ? 'Programmpunkt bearbeiten' : 'Neuer Programmpunkt' }}</h2>
       <div class="form">
@@ -121,7 +143,7 @@ const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEv
         </div>
         <label class="check">
           <input v-model="draft.asDiscordEvent" type="checkbox" :disabled="!data?.botConfigured">
-          Als Discord-Event anlegen (mit Ort, Links in der Beschreibung)
+          Als Discord-Event anlegen (Links in der Beschreibung; {{ data?.voiceChannelId && (draft.kind === 'online' || (draft.kind === 'turnier' && !draft.location.trim())) ? `im Sprachkanal${voiceName ? ` „${voiceName}“` : ''}` : 'mit Ort' }})
           <span v-if="!data?.botConfigured" class="muted small">(Bot nicht eingerichtet)</span>
         </label>
         <div class="row">
@@ -140,6 +162,7 @@ const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEv
           <span class="muted small">{{ it.when }}</span>
         </div>
         <p v-if="it.location" class="small">📍 {{ it.location }}</p>
+        <p v-if="it.inVoice" class="small">🔊 {{ voiceName ?? 'Sprachkanal fürs Programm' }}</p>
         <p v-if="it.description" class="small desc">{{ it.description }}</p>
         <p v-if="it.links.length" class="small links">
           <a v-for="l in it.links" :key="l.url" :href="l.url" target="_blank" rel="noopener">🔗 {{ l.label }}</a>

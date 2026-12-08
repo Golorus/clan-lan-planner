@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, lte, ne } from 'drizzle-orm'
 import {
-  parseProgramInput, programEventDescription, programEventLocation, programUtcRange, programWhen, readLinks, type ProgramInput,
+  parseProgramInput, programEventDescription, programEventLocation, programUsesVoice, programUtcRange, programWhen, readLinks, type ProgramInput,
 } from '../../shared/programm'
 
 /**
  * Programm der LAN: wiederkehrende Programmpunkte je Event (Turnier, Flunkyball, …), gepflegt von der Orga in
- * /orga/programm. Auf Wunsch je Punkt ein Discord-Event (extern mit Ort, wie das Event der LAN selbst).
+ * /orga/programm. Auf Wunsch je Punkt ein Discord-Event: Online-Punkte im festen Sprachkanal fürs Programm
+ * (z. B. „Event“, programUsesVoice), alles andere extern mit Ort wie das Event der LAN selbst.
  * „Vom letzten Event übernehmen“ kopiert die Punkte; weil die Zeit relativ zur LAN steht, passt sie sofort.
  */
 
@@ -52,7 +53,8 @@ export function programOverview(eventId?: number | null) {
   const db = useDb()
   const events = db.select({ id: E.id, name: E.name, startsAt: E.startsAt, isCurrent: E.isCurrent }).from(E).orderBy(desc(E.date), desc(E.id)).all()
   const chosen = events.find(e => e.id === eventId) ?? events.find(e => e.isCurrent) ?? events[0] ?? null
-  if (!chosen) return { events, event: null, items: [], copySource: null, botConfigured: discordConfigured() }
+  const voiceChannelId = programVoiceChannelId()
+  if (!chosen) return { events, event: null, items: [], copySource: null, botConfigured: discordConfigured(), voiceChannelId }
   const source = copySourceFor(chosen.id)
   return {
     events,
@@ -61,10 +63,12 @@ export function programOverview(eventId?: number | null) {
       id: it.id, title: it.title, kind: it.kind, description: it.description, day: it.day, time: it.time, durationMin: it.durationMin,
       location: it.location, links: readLinks(it.links), asDiscordEvent: it.asDiscordEvent,
       when: programWhen(chosen.startsAt, it),
+      inVoice: programUsesVoice(it, voiceChannelId),
       discordEventUrl: it.discordEventId ? discordEventUrl(it.discordEventId) : null,
     })),
     copySource: source ? { ...source, count: itemsOf(source.id).length } : null,
     botConfigured: discordConfigured(),
+    voiceChannelId,
   }
 }
 
@@ -89,10 +93,12 @@ export async function syncProgramDiscord(it: ItemRow, ev: EventRow, now = new Da
     const range = programUtcRange(ev.startsAt, it)
     if (!range) return 'Discord-Event nicht angelegt: Das Event hat noch keine Startzeit.'
     if (new Date(range.start).getTime() < now.getTime() + 60_000) return null
+    const voice = programVoiceChannelId()
     const id = await upsertScheduledEvent(it.discordEventId, {
       name: it.title,
       description: programEventDescription({ description: it.description, links: readLinks(it.links) }),
       location: programEventLocation(it),
+      channelId: programUsesVoice(it, voice) ? voice : null,
       start: range.start,
       end: range.end,
     })

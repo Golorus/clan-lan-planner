@@ -115,6 +115,15 @@ export function programUtcRange(eventStartsAt: string, it: { day: number, time: 
   return { start, end }
 }
 
+/**
+ * Läuft der Punkt im festen Sprachkanal fürs Programm (z. B. „Event“)? Online-Spiele immer, Turniere nur ohne Ort
+ * (ein Flunkyball-Turnier hat einen); Offline nie. Ohne gewählten Kanal: nie, dann extern mit Ort.
+ */
+export function programUsesVoice(it: { kind: ProgramKind, location: string }, voiceChannelId: string | null) {
+  if (!voiceChannelId) return false
+  return it.kind === 'online' || (it.kind === 'turnier' && !it.location)
+}
+
 /** Ort fürs Discord-Event (extern, Discord verlangt einen): der eingetragene Ort, sonst „Online“ bzw. „Auf der LAN“ */
 export function programEventLocation(it: { kind: ProgramKind, location: string }) {
   return it.location || (it.kind === 'offline' ? 'Auf der LAN' : 'Online')

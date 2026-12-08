@@ -128,6 +128,12 @@ export async function listTextChannels() {
   return channels.filter(c => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position)
 }
 
+/** Sprachkanäle (und Bühnen) unseres Servers, z. B. ein fester Kanal „Event“ für das Programm */
+export async function listVoiceChannels() {
+  const channels = await discordApi<GuildChannel[]>('GET', `/guilds/${guildId()}/channels`)
+  return channels.filter(c => c.type === 2 || c.type === 13).sort((a, b) => a.position - b.position)
+}
+
 /** Kategorien unseres Servers (z. B. für die Sprachkanäle der Spielrunden) */
 export async function listCategories() {
   const channels = await discordApi<GuildChannel[]>('GET', `/guilds/${guildId()}/channels`)
@@ -346,23 +352,28 @@ export interface ScheduledEventInput {
   name: string
   description: string
   location: string
+  /** gesetzt = Event im Sprachkanal (entity_type 2) statt extern mit Ort */
+  channelId?: string | null
   /** ISO-Zeit in UTC */
   start: string
   end: string
 }
 
 /**
- * Discord-Event (Scheduled Event, extern mit Ort) anlegen oder, wenn id gesetzt ist, aktualisieren.
- * Wurde es in Discord gelöscht, wird es neu angelegt. Der Bot braucht „Veranstaltungen verwalten“.
- * Gibt die ID des Discord-Events zurück.
+ * Discord-Event (Scheduled Event) anlegen oder, wenn id gesetzt ist, aktualisieren: extern mit Ort, oder mit
+ * channelId im Sprachkanal (dann braucht der Bot dort auch „Kanal ansehen“ und „Verbinden“). Ein Wechsel zwischen
+ * beidem geht per Aktualisieren. Wurde es in Discord gelöscht, wird es neu angelegt. Der Bot braucht
+ * „Veranstaltungen verwalten“. Gibt die ID des Discord-Events zurück.
  */
 export async function upsertScheduledEvent(id: string | null, e: ScheduledEventInput) {
+  const where = e.channelId
+    ? { entity_type: 2, channel_id: e.channelId, entity_metadata: null }
+    : { entity_type: 3, channel_id: null, entity_metadata: { location: e.location.slice(0, 100) } }
   const body = {
     name: e.name.slice(0, 100),
     description: e.description.slice(0, 1000),
     privacy_level: 2,
-    entity_type: 3,
-    entity_metadata: { location: e.location.slice(0, 100) },
+    ...where,
     scheduled_start_time: e.start,
     scheduled_end_time: e.end,
   }

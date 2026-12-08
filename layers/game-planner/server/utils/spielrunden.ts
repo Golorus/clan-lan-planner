@@ -31,14 +31,15 @@ const reply = (text: string) => ({ type: MESSAGE, data: { content: text.slice(0,
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
 const same = (a: string, b: string) => norm(a).toLocaleLowerCase('de') === norm(b).toLocaleLowerCase('de')
 
-interface GamePlannerSettings { channelId: string | null, voiceCategoryId: string | null }
+interface GamePlannerSettings { channelId: string | null, voiceCategoryId: string | null, eventVoiceChannelId: string | null }
 
 const discordId = (v: unknown) => typeof v === 'string' && /^\d{5,25}$/.test(v.trim()) ? v.trim() : null
 
 /**
  * Einstellungen des Moduls (settings, Schlüssel „gamePlanner“): Spielkanal für die Karten und Kategorie für die
- * Sprachkanäle, beides aus /orga › Spiele. Was dort nicht gesetzt ist, kommt aus der .env
- * (NUXT_GAME_PLANNER_CHANNEL_ID, NUXT_GAME_PLANNER_VOICE_CATEGORY_ID), z. B. für eine Testseite mit frischer Datenbank.
+ * Sprachkanäle, beides aus /orga › Spiele, und der feste Sprachkanal fürs Programm (/orga › Programm). Was dort nicht
+ * gesetzt ist, kommt aus der .env (NUXT_GAME_PLANNER_CHANNEL_ID, NUXT_GAME_PLANNER_VOICE_CATEGORY_ID,
+ * NUXT_GAME_PLANNER_EVENT_VOICE_CHANNEL_ID), z. B. für eine Testseite mit frischer Datenbank.
  */
 function settings(): GamePlannerSettings {
   const row = useDb().select().from(tables.settings).where(eq(tables.settings.key, 'gamePlanner')).get()
@@ -47,6 +48,7 @@ function settings(): GamePlannerSettings {
   return {
     channelId: discordId(saved.channelId) ?? discordId(env.channelId),
     voiceCategoryId: discordId(saved.voiceCategoryId) ?? discordId(env.voiceCategoryId),
+    eventVoiceChannelId: discordId(saved.eventVoiceChannelId) ?? discordId(env.eventVoiceChannelId),
   }
 }
 
@@ -56,6 +58,11 @@ export function playChannelId(): string | null {
 
 export function voiceCategoryId(): string | null {
   return settings().voiceCategoryId
+}
+
+/** Fester Sprachkanal fürs Programm (z. B. „Event“): Discord-Events von Online-Punkten und Turnieren hängen dort */
+export function programVoiceChannelId(): string | null {
+  return settings().eventVoiceChannelId
 }
 
 export function saveGamePlannerSettings(patch: Partial<GamePlannerSettings & { seeded: string[] }>) {

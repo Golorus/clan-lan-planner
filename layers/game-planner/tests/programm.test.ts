@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseProgramInput, programEventDescription, programEventLocation, programStartLocal, programUtcRange, programWhen, readLinks } from '../shared/programm'
+import { parseProgramInput, programEventDescription, programEventLocation, programStartLocal, programUsesVoice, programUtcRange, programWhen, readLinks } from '../shared/programm'
 
 const base = { title: ' Flunkyball ', kind: 'offline', day: 2, time: '14:00', location: 'Hinter dem Pavillon' }
 
@@ -30,6 +30,14 @@ describe('Programm', () => {
   it('Discord-Zeit in UTC (Sommerzeit beachtet), ohne Dauer 2 Stunden', () => {
     expect(programUtcRange('2027-03-26T18:00', { day: 3, time: '20:00', durationMin: null })).toEqual({ start: '2027-03-28T18:00:00.000Z', end: '2027-03-28T20:00:00.000Z' })
     expect(programUtcRange('2027-03-12T18:00', { day: 1, time: '20:00', durationMin: 30 })).toEqual({ start: '2027-03-12T19:00:00.000Z', end: '2027-03-12T19:30:00.000Z' })
+  })
+
+  it('Online-Punkte und Turniere ohne Ort laufen im festen Sprachkanal', () => {
+    expect(programUsesVoice({ kind: 'online', location: '' }, '123456789012345678')).toBe(true)
+    expect(programUsesVoice({ kind: 'turnier', location: '' }, '123456789012345678')).toBe(true)
+    expect(programUsesVoice({ kind: 'turnier', location: 'Wiese' }, '123456789012345678')).toBe(false)
+    expect(programUsesVoice({ kind: 'offline', location: '' }, '123456789012345678')).toBe(false)
+    expect(programUsesVoice({ kind: 'online', location: '' }, null)).toBe(false)
   })
 
   it('Ort und Beschreibung fürs Discord-Event', () => {
