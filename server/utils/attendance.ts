@@ -9,11 +9,14 @@ export function setAttendance(tx: Tx, eventId: number, personIds: number[]) {
   const wanted = [...new Set(personIds)]
   const P = tables.persons
   const R = tables.registrations
-  if (wanted.length) {
-    const known = new Set(tx.select({ id: P.id }).from(P).where(inArray(P.id, wanted)).all().map(p => p.id))
-    if (known.size !== wanted.length) throw createError({ statusCode: 400, statusMessage: 'Mindestens eine Person gibt es nicht (mehr). Bitte neu laden.' })
-  }
   const existing = new Map(tx.select().from(R).where(eq(R.eventId, eventId)).all().map(r => [r.personId, r]))
+  if (wanted.length) {
+    const known = tx.select({ id: P.id, nick: P.nick, approval: P.approval }).from(P).where(inArray(P.id, wanted)).all()
+    if (known.length !== wanted.length) throw createError({ statusCode: 400, statusMessage: 'Mindestens eine Person gibt es nicht (mehr). Bitte neu laden.' })
+    // wer noch auf Freigabe wartet oder abgelehnt ist, bekäme sonst über die Teilnahme Zugang (freigabe.ts)
+    const blocked = known.filter(p => p.approval !== 'frei' && existing.get(p.id)?.status !== 'zugesagt')
+    if (blocked.length) throw createError({ statusCode: 400, statusMessage: `Ohne Freigabe lassen sich keine Teilnahmen nachtragen: ${blocked.map(p => p.nick).join(', ')}. Erst unter Teilnehmer freigeben.` })
+  }
   const now = new Date()
   let added = 0
   let removed = 0

@@ -57,22 +57,26 @@ function reset() {
   startDate.value = ''
   endDate.value = ''
   nicks.value = ''
+  base.value = []
   matches.value = null
 }
-async function edit(id: number) {
+/** Bearbeiten: die bisherigen Teilnehmer stehen fest über ihre id da (nicht über den Nick, der Komma o. Ä. enthalten kann) */
+const base = ref<(NickMatch & { choice: number | null })[]>([])
+function edit(id: number) {
   const ev = events.value.find(e => e.id === id)
   if (!ev) return
   editId.value = id
+  nicks.value = ''
   const nickOf = new Map((data.value?.people ?? []).map(p => [p.id, p.nick]))
-  nicks.value = ev.participants.map(pid => nickOf.get(pid) ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b, 'de')).join('\n')
-  matches.value = null
-  await check()
+  base.value = ev.participants.map(pid => ({ input: nickOf.get(pid) ?? `#${pid}`, personId: pid, nick: nickOf.get(pid) ?? null, choice: pid }))
+    .sort((a, b) => a.input.localeCompare(b.input, 'de'))
+  matches.value = [...base.value]
   document.getElementById('nachtragen')?.scrollIntoView({ behavior: 'smooth' })
 }
 async function check() {
   await run(async () => {
-    const res = await api<{ matches: NickMatch[] }>('/api/orga/teilnahmen/vorschau', { method: 'POST', body: { nicks: nicks.value } })
-    matches.value = res.matches.map(m => ({ ...m, choice: m.personId }))
+    const res = nicks.value.trim() ? (await api<{ matches: NickMatch[] }>('/api/orga/teilnahmen/vorschau', { method: 'POST', body: { nicks: nicks.value } })).matches : []
+    matches.value = [...(editing.value ? base.value : []), ...res.map(m => ({ ...m, choice: m.personId }))]
   })
 }
 const unknown = computed(() => matches.value?.filter(m => m.personId === null) ?? [])
@@ -118,7 +122,7 @@ async function save() {
       <h2>Wer war wann dabei</h2>
       <p class="muted small">
         Als Teilnahme zählt eine Zusage an einer LAN, die vorbei ist. „Offen“ und „abgesagt“ zählen nicht, die aktuelle und
-        kommende LANs auch nicht. Wer zugesagt hatte und nicht kam, nimmst du über „Bearbeiten“ an der LAN heraus.
+        kommende LANs auch nicht. Wer zugesagt hatte und nicht kam, setzt du über „Bearbeiten“ an der LAN auf „weglassen“.
       </p>
       <div class="row tools">
         <input v-model="filter" type="search" placeholder="Nick suchen" aria-label="Nick suchen">
@@ -163,11 +167,11 @@ async function save() {
         <label class="field"><span>Beginn</span><input v-model="startDate" type="date"></label>
         <label class="field"><span>Ende</span><input v-model="endDate" type="date" :min="startDate"></label>
       </div>
-      <label class="field"><span>Teilnehmer (Nicks)</span>
-        <textarea v-model="nicks" rows="8" @input="matches = null" />
+      <label class="field"><span>{{ editing ? 'Weitere Nicks dazu' : 'Teilnehmer (Nicks)' }}</span>
+        <textarea v-model="nicks" :rows="editing ? 3 : 8" @input="matches = editing ? matches : null" />
       </label>
       <div class="row">
-        <button class="btn" :disabled="busy || !nicks.trim()" @click="check">Prüfen</button>
+        <button class="btn" :disabled="busy || (!nicks.trim() && !editing)" @click="check">{{ editing ? 'Dazunehmen' : 'Prüfen' }}</button>
         <button v-if="editing || nicks || name" class="btn" :disabled="busy" @click="reset">Abbrechen</button>
       </div>
 

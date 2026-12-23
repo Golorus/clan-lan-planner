@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { eventEnded } from '#shared/utils/attendance'
 
@@ -20,6 +21,9 @@ export default defineEventHandler(async (event) => {
   if (!eventEnded(fields)) throw createError({ statusCode: 400, statusMessage: 'Nachtragen geht nur für LANs, die schon vorbei sind. Kommende LANs legst du unter Events an.' })
   const E = tables.events
   return useDb().transaction((tx) => {
+    if (tx.select({ id: E.id }).from(E).where(and(eq(E.date, fields.date), eq(E.name, fields.name))).get()) {
+      throw createError({ statusCode: 409, statusMessage: `${fields.name} am ${body.startDate} gibt es schon. Teilnehmer dort über „Bearbeiten“ ändern.` })
+    }
     const created = tx.insert(E).values({ ...fields, registrationOpen: false, isCurrent: false, createdAt: new Date() }).returning({ id: E.id }).get()
     const result = setAttendance(tx, created.id, body.personIds)
     writeLog(tx, created.id, leader, { action: 'nachgetragen', detail: `Frühere LAN mit ${result.added} Teilnehmern nachgetragen` })
