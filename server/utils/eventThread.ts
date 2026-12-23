@@ -19,7 +19,7 @@ export function renderAnnouncement(body: string, ev: EventRow, threadId: string 
     ort: ev.location ? ` in ${ev.location}` : '',
     frist: formatDeadline(ev.demandUntil),
     countdown: countdown(deadlineMs(ev.demandUntil), new Date()) || 'ohne Frist',
-    link: appUrl(),
+    link: eventUrl(ev.id),
     thread: threadId ? `<#${threadId}>` : '',
   }
   return body.replace(/\{(event|datum|ort|frist|countdown|link|thread)\}/g, (_, k: string) => vars[k]!)

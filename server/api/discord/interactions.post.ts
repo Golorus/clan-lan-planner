@@ -97,7 +97,7 @@ export default defineEventHandler(async (event) => {
         if (!(e && typeof e === 'object' && 'statusMessage' in e)) throw e
         r = { joined: false, text: `ℹ️ ${(e as { statusMessage: string }).statusMessage}` }
       }
-      const components = r.joined ? announceUndoButtons(action.eventId) : [link('Zum Planner', appUrl())]
+      const components = r.joined ? announceUndoButtons(action.eventId) : [link('Zum Planner', eventUrl(action.eventId))]
       if (action.answer === 'ab') return { type: UPDATE_MESSAGE, data: { content: r.text, components } }
       return { type: MESSAGE, data: { content: r.text, flags: EPHEMERAL, components } }
     }

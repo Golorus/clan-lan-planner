@@ -104,9 +104,10 @@ async function discord(id: number) {
           <button class="btn small" :disabled="busy" @click="editing = e.id">Bearbeiten</button>
           <button class="btn small" :disabled="busy" @click="editingReg = editingReg === e.id ? null : e.id">Fristen &amp; Buchung</button>
           <button v-if="!e.isCurrent" class="btn small" :disabled="busy" @click="makeCurrent(e.id, e.name)">Zum aktuellen machen</button>
-          <button class="btn small discord" :disabled="busy" :title="e.location ? '' : 'Erst einen Ort eintragen'" @click="discord(e.id)">
+          <button v-if="e.isCurrent || e.discordEventUrl" class="btn small discord" :disabled="busy" :title="e.location ? '' : 'Erst einen Ort eintragen'" @click="discord(e.id)">
             {{ e.discordEventUrl ? 'Discord-Event aktualisieren' : 'Discord-Event erstellen' }}
           </button>
+          <span v-else class="small muted" title="Der Link im Discord-Event führt zum Sitzplan, und der zeigt immer das aktuelle Event.">Discord-Event erst, wenn es das aktuelle ist</span>
           <a v-if="e.discordEventUrl" class="small" :href="e.discordEventUrl" target="_blank" rel="noopener">In Discord ansehen</a>
           <button v-if="e.isCurrent && !e.announceUrl" class="btn small discord" :disabled="busy" @click="announcing = announcing === e.id ? null : e.id">In Discord ankündigen</button>
           <a v-if="e.announceUrl" class="small" :href="e.announceUrl" target="_blank" rel="noopener">Ankündigung</a>
