@@ -19,6 +19,7 @@ export const ORGA_GROUPS: OrgaGroup[] = [
   ] },
   { label: 'Verwaltung', pages: [
     { to: '/orga/events', label: 'Events' },
+    { to: '/orga/teilnahmen', label: 'Teilnahmen' },
     { to: '/orga/kontakte', label: 'Kontaktpersonen' },
     { to: '/orga/daten', label: 'Import/Export' },
   ] },

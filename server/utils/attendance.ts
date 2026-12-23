@@ -1,0 +1,39 @@
+import { and, eq, inArray } from 'drizzle-orm'
+
+/**
+ * Setzt die Teilnehmer einer vorbeien LAN (Orga › Teilnahmen): die genannten Personen stehen danach als „zugesagt“
+ * darin, wer bisher zugesagt war und fehlt, als „abgesagt“ (ohne Platz). Nur für Events, die die Aufrufer als vorbei
+ * geprüft haben; schickt nichts, ändert keine Rolle, keine Warteliste.
+ */
+export function setAttendance(tx: Tx, eventId: number, personIds: number[]) {
+  const wanted = [...new Set(personIds)]
+  const P = tables.persons
+  const R = tables.registrations
+  if (wanted.length) {
+    const known = new Set(tx.select({ id: P.id }).from(P).where(inArray(P.id, wanted)).all().map(p => p.id))
+    if (known.size !== wanted.length) throw createError({ statusCode: 400, statusMessage: 'Mindestens eine Person gibt es nicht (mehr). Bitte neu laden.' })
+  }
+  const existing = new Map(tx.select().from(R).where(eq(R.eventId, eventId)).all().map(r => [r.personId, r]))
+  const now = new Date()
+  let added = 0
+  let removed = 0
+  for (const personId of wanted) {
+    const reg = existing.get(personId)
+    if (!reg) {
+      tx.insert(R).values({ eventId, personId, seat: null, double: false, status: 'zugesagt', statusAt: now, createdAt: now, updatedAt: now }).run()
+      added++
+    }
+    else if (reg.status !== 'zugesagt') {
+      tx.update(R).set({ status: 'zugesagt', statusAt: now, waitlistAt: null, waitlistRank: null, updatedAt: now }).where(eq(R.id, reg.id)).run()
+      added++
+    }
+  }
+  const keep = new Set(wanted)
+  for (const reg of existing.values()) {
+    if (reg.status !== 'zugesagt' || keep.has(reg.personId)) continue
+    tx.update(R).set({ status: 'abgesagt', statusAt: now, seat: null, double: false, updatedAt: now })
+      .where(and(eq(R.id, reg.id), eq(R.eventId, eventId))).run()
+    removed++
+  }
+  return { added, removed, total: wanted.length }
+}
