@@ -29,6 +29,11 @@ function itemOf(id: number) {
   return it
 }
 
+/** Ist das Event das aktuelle? Nur dafür entstehen neue Discord-Events (Hinweise in den Antworten) */
+export function programEventIsCurrent(eventId: number) {
+  return eventOf(eventId).isCurrent
+}
+
 export function parseProgramBody(raw: Record<string, unknown>): ProgramInput {
   const r = parseProgramInput(raw)
   if ('error' in r) throw bad(r.error)
@@ -103,11 +108,16 @@ export async function syncProgramDiscord(it: ItemRow, ev: EventRow, now = new Da
       channelId: programUsesVoice(it, voice) ? voice : null,
       start: range.start,
       end: range.end,
-    })
+    }, { recreate: ev.isCurrent })
     if (id !== it.discordEventId) db.update(PI).set({ discordEventId: id }).where(eq(PI.id, it.id)).run()
     return null
   }
   catch (e) {
+    // in Discord von Hand gelöscht und das Event ist nicht (mehr) das aktuelle: nur vergessen, nicht neu anlegen
+    if (e instanceof DiscordError && e.status === 404) {
+      db.update(PI).set({ discordEventId: null }).where(eq(PI.id, it.id)).run()
+      return null
+    }
     console.error('[programm] Discord-Event:', e instanceof Error ? e.message : e)
     return `Discord-Event „${it.title}“: ${e instanceof Error ? e.message : String(e)}`
   }

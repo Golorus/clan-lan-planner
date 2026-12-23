@@ -65,8 +65,9 @@ async function discordApi<T>(method: string, path: string, body?: unknown, attem
   }
   if (!res.ok) {
     const data = await res.json().catch(() => null) as { code?: number, message?: string, errors?: unknown } | null
-    const fields = discordFieldErrors(data?.errors)
-    const message = [data?.message || res.statusText, ...fields].join('; ')
+    // Feldfehler (400/50035) mitnennen, begrenzt: die Meldung landet auch in Statuszeilen und Protokollen
+    const fields = discordFieldErrors(data?.errors).slice(0, 5)
+    const message = [data?.message || res.statusText, ...fields].join('; ').slice(0, 500)
     throw new DiscordError(res.status, data?.code, describe(res.status, data?.code, message))
   }
   return (res.status === 204 ? undefined : await res.json()) as T
@@ -365,9 +366,10 @@ export interface ScheduledEventInput {
  * Discord-Event (Scheduled Event) anlegen oder, wenn id gesetzt ist, aktualisieren: extern mit Ort, oder mit
  * channelId im Sprachkanal (dann braucht der Bot dort auch „Kanal ansehen“ und „Verbinden“). Ein Wechsel zwischen
  * beidem geht per Aktualisieren. Wurde es in Discord gelöscht, wird es neu angelegt. Der Bot braucht
- * „Veranstaltungen verwalten“. Gibt die ID des Discord-Events zurück.
+ * „Veranstaltungen verwalten“. Gibt die ID des Discord-Events zurück. Mit recreate: false wird ein in Discord
+ * gelöschtes Event nicht neu angelegt, sondern der 404 (DiscordError) weitergereicht.
  */
-export async function upsertScheduledEvent(id: string | null, e: ScheduledEventInput) {
+export async function upsertScheduledEvent(id: string | null, e: ScheduledEventInput, o: { recreate?: boolean } = {}) {
   const where = e.channelId
     ? { entity_type: 2, channel_id: e.channelId, entity_metadata: null }
     : { entity_type: 3, channel_id: null, entity_metadata: { location: e.location.slice(0, 100) } }
@@ -385,6 +387,8 @@ export async function upsertScheduledEvent(id: string | null, e: ScheduledEventI
   }
   catch (err) {
     if (!(err instanceof DiscordError && err.status === 404)) throw scheduledEventError(err)
+    // in Discord gelöscht: neu anlegen, außer der Aufrufer will das nicht (dann 404 weiterreichen)
+    if (o.recreate === false) throw err
   }
   try {
     return (await discordApi<{ id: string }>('POST', path, body)).id

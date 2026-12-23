@@ -111,6 +111,7 @@ const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEv
         Der Bot braucht im Kanal „Kanal ansehen“ und „Verbinden“.
       </p>
       <p v-if="voice?.error" class="err small">{{ voice.error }}</p>
+      <p v-else-if="voice && data.voiceChannelId && !voiceName" class="err small">Der gespeicherte Kanal ist kein Sprachkanal (mehr) auf dem Server. Bitte neu wählen.</p>
       <div v-else class="row">
         <select v-model="voiceChannel" aria-label="Sprachkanal fürs Programm">
           <option value="">kein Kanal (alle Events mit Ort)</option>
