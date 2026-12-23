@@ -30,6 +30,14 @@ Alternativ bindest du den Planner in deinem eigenen Repository per `extends: ['g
 - Die Migrationen landen beim Build in `.output/migrations`; das Dockerfile des Planners zeigt, wie der Container sie findet.
 - `node node_modules/.c12/<ordner des planners>/tests/e2e/run.mjs` startet die End-to-End-Tests des Planners in deinem Projekt und führt danach die Tests deiner Layer aus (`layers/*/tests/e2e/*.mjs`, jede Datei mit einer Funktion als Default-Export, die `ctx` mit den Testhilfen in `ctx.lib` bekommt). Hast du den Namen des Session-Cookies geändert, gib ihn mit `E2E_SESSION_COOKIE` an.
 
+## Datenbank ändern
+
+Änderungen am Schema (`server/database/schema.ts`) werden mit `npm run db:generate` zu einer Migration in `server/database/migrations/`. Sie laufen beim Start der App. Scheitert ein neuer Stand und der Server geht auf das vorige Image zurück, läuft die alte Version auf der schon migrierten Datenbank weiter. Deshalb gilt: **Migrationen nur ergänzend.**
+
+- Neue Tabellen, neue Spalten (mit Standardwert oder nullable) und neue Indizes gehen jederzeit.
+- Spalten oder Tabellen löschen oder umbenennen erst ein Release später: zuerst eine Version, deren Code sie nicht mehr benutzt, danach die Migration, die sie entfernt.
+- Diese spätere Migration sagt es selbst mit einer Zeile `-- bewusst nicht ergänzend: <Grund>`. Ohne diese Zeile schlägt `npm test` fehl, sobald eine neue Migration `DROP TABLE`, `DROP COLUMN` oder `RENAME` enthält (`tests/migrations.test.ts`). Das gilt auch für den Tabellen-Umbau, den drizzle-kit bei SQLite für manche Änderungen erzeugt: Dann prüfen, dass keine Spalte verloren geht, die die vorige Version noch liest.
+
 ## Kein Support
 
 **Dieses Projekt wird ohne jeden Support veröffentlicht.** Du kannst es benutzen, verändern und weitergeben, aber:
