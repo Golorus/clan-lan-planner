@@ -34,10 +34,10 @@ const current = computed(() => data.value?.find(e => e.isCurrent) ?? null)
 /** Rückfrage vor dem Umschalten: was am aktuellen Event hängt */
 function confirmSwitch(name: string) {
   return confirm(`„${name}“ zum aktuellen Event machen?${current.value ? ` „${current.value.name}“ ist dann nicht mehr aktuell.` : ''}\n\n`
-    + `• Sitzplan, Anmeldung und „Bin dabei“ gelten dann für dieses Event, alle bekannten Personen stehen darin als „offen“.\n`
-    + `• Die ${eventRoleName} haben dann nur die Zugesagten dieses Events; wer nur beim bisherigen zugesagt hat, verliert sie (und damit den Zugang zu den Kanälen dahinter).\n`
-    + `• Spielrunden, Teilnehmer, Nachrichten und Erinnerungen beziehen sich auf dieses Event.\n\n`
-    + `Zurückschalten geht jederzeit mit „Zum aktuellen machen“ am anderen Event.`)
+    + `• Sitzplan, Anmeldung und „Bin dabei“ gelten dann für dieses Event, alle bekannten Personen stehen darin als „offen“. Die Knöpfe in Ankündigung und Thread des bisherigen Events antworten nur noch „nicht mehr aktuell“.\n`
+    + `• Die ${eventRoleName} haben dann nur die Zugesagten dieses Events; alle anderen verlieren sie (bei einem neuen Event also alle) und damit den Zugang zu den Kanälen dahinter.\n`
+    + `• Spielrunden, Teilnehmer, Nachrichten, Erinnerungen und Warteliste beziehen sich auf dieses Event; die des bisherigen stehen still.\n\n`
+    + `Zurückschalten geht mit „Zum aktuellen machen“ am anderen Event: Rolle und Anmeldung kommen zurück, die „offen“-Einträge im neuen Event bleiben.`)
 }
 function makeCurrent(id: number, name: string) {
   if (confirmSwitch(name)) patch(id, { isCurrent: true })

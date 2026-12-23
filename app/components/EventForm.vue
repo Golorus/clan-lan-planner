@@ -34,7 +34,8 @@ function submit() {
   const badYear = [form.startsAt, form.endsAt].some(t => t < minTime || t > maxTime)
   error.value = badYear ? `Bitte ein Jahr zwischen 2000 und ${maxYear}.` : form.endsAt <= form.startsAt ? 'Das Ende muss nach dem Beginn liegen.' : ''
   if (error.value) return
-  emit('submit', { ...form, ...(props.copyFrom ? { copyRowsFrom: copyRowsFrom.value, makeCurrent: makeCurrent.value } : {}) })
+  // makeCurrent nur, wenn der Haken sichtbar und gesetzt ist; sonst entscheidet der Server (aktuell nur, wenn es keins gibt)
+  emit('submit', { ...form, ...(props.copyFrom ? { copyRowsFrom: copyRowsFrom.value, makeCurrent: !!props.copyFrom.length && makeCurrent.value } : {}) })
 }
 </script>
 
