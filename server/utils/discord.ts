@@ -64,8 +64,10 @@ async function discordApi<T>(method: string, path: string, body?: unknown, attem
     await sleep(Number(res.headers.get('x-ratelimit-reset-after') || 1) * 1000)
   }
   if (!res.ok) {
-    const data = await res.json().catch(() => null) as { code?: number, message?: string } | null
-    throw new DiscordError(res.status, data?.code, describe(res.status, data?.code, data?.message || res.statusText))
+    const data = await res.json().catch(() => null) as { code?: number, message?: string, errors?: unknown } | null
+    const fields = discordFieldErrors(data?.errors)
+    const message = [data?.message || res.statusText, ...fields].join('; ')
+    throw new DiscordError(res.status, data?.code, describe(res.status, data?.code, message))
   }
   return (res.status === 204 ? undefined : await res.json()) as T
 }
@@ -128,10 +130,10 @@ export async function listTextChannels() {
   return channels.filter(c => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position)
 }
 
-/** Sprachkanäle (und Bühnen) unseres Servers, z. B. ein fester Kanal „Event“ für das Programm */
+/** Sprachkanäle unseres Servers, z. B. ein fester Kanal „Event“ für das Programm (keine Bühnen: deren Events brauchen einen anderen Typ) */
 export async function listVoiceChannels() {
   const channels = await discordApi<GuildChannel[]>('GET', `/guilds/${guildId()}/channels`)
-  return channels.filter(c => c.type === 2 || c.type === 13).sort((a, b) => a.position - b.position)
+  return channels.filter(c => c.type === 2).sort((a, b) => a.position - b.position)
 }
 
 /** Kategorien unseres Servers (z. B. für die Sprachkanäle der Spielrunden) */
@@ -417,7 +419,7 @@ export async function deleteScheduledEvent(id: string) {
 function scheduledEventError(err: unknown) {
   if (err instanceof DiscordError) {
     if (err.status === 403) return new Error('Dem Bot fehlt auf unserem Server die Berechtigung „Veranstaltungen verwalten“.')
-    if (err.status === 400) return new Error(`Discord hat das Event abgelehnt (liegt der Beginn in der Vergangenheit?): ${err.message}`)
+    if (err.status === 400) return new Error(`Discord hat das Event abgelehnt: ${err.message}`)
   }
   return err instanceof Error ? err : new Error(String(err))
 }

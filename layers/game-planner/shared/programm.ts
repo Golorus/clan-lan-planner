@@ -129,7 +129,10 @@ export function programEventLocation(it: { kind: ProgramKind, location: string }
   return it.location || (it.kind === 'offline' ? 'Auf der LAN' : 'Online')
 }
 
-/** Beschreibung fürs Discord-Event: Text, danach die Links als „Beschriftung: URL“ */
-export function programEventDescription(it: { description: string, links: ProgramLink[] }) {
-  return [it.description, it.links.map(l => `${l.label}: ${l.url}`).join('\n')].filter(Boolean).join('\n\n').slice(0, 1000)
+/**
+ * Beschreibung fürs Discord-Event: zuerst die LAN (Name des Events, beim Anlegen/Aktualisieren gelesen, damit er nach
+ * dem Übernehmen ins nächste Jahr stimmt), dann der Text, dann die Links als „Beschriftung: URL“. Discord erlaubt 1000 Zeichen.
+ */
+export function programEventDescription(it: { description: string, links: ProgramLink[] }, lanName = '') {
+  return [lanName ? `Programm: ${lanName}` : '', it.description, it.links.map(l => `${l.label}: ${l.url}`).join('\n')].filter(Boolean).join('\n\n').slice(0, 1000)
 }

@@ -16,6 +16,10 @@ const form = reactive<EventFields>({ name: '', startsAt: '', endsAt: '', locatio
 const copyRowsFrom = ref<number | null>(props.copyFrom?.[0]?.id ?? null)
 const makeCurrent = ref(true)
 const error = ref('')
+// gleiche Grenze wie der Server (eventFields.ts, MAX_YEARS_AHEAD): fängt Tippfehler wie 7202 statt 2027 ab
+const maxYear = new Date().getFullYear() + 5
+const minTime = '2000-01-01T00:00'
+const maxTime = `${maxYear}-12-31T23:59`
 
 // Ende vorschlagen: zwei Tage später, 14:00
 watch(() => form.startsAt, (start) => {
@@ -26,7 +30,8 @@ watch(() => form.startsAt, (start) => {
 })
 
 function submit() {
-  error.value = form.endsAt <= form.startsAt ? 'Das Ende muss nach dem Beginn liegen.' : ''
+  const badYear = [form.startsAt, form.endsAt].some(t => t < minTime || t > maxTime)
+  error.value = badYear ? `Bitte ein Jahr zwischen 2000 und ${maxYear}.` : form.endsAt <= form.startsAt ? 'Das Ende muss nach dem Beginn liegen.' : ''
   if (error.value) return
   emit('submit', { ...form, ...(props.copyFrom ? { copyRowsFrom: copyRowsFrom.value, makeCurrent: makeCurrent.value } : {}) })
 }
@@ -36,8 +41,8 @@ function submit() {
   <form class="event-form" @submit.prevent="submit">
     <div class="form-grid">
       <label class="field"><span>Name</span><input v-model="form.name" required maxlength="100" placeholder="z. B. Sommer-LAN 2027"></label>
-      <label class="field"><span>Beginn</span><input v-model="form.startsAt" type="datetime-local" required></label>
-      <label class="field"><span>Ende</span><input v-model="form.endsAt" type="datetime-local" required></label>
+      <label class="field"><span>Beginn</span><input v-model="form.startsAt" type="datetime-local" :min="minTime" :max="maxTime" required></label>
+      <label class="field"><span>Ende</span><input v-model="form.endsAt" type="datetime-local" :min="minTime" :max="maxTime" required></label>
       <label class="field"><span>Ort (für Discord-Event nötig)</span><input v-model="form.location" maxlength="100" placeholder="Halle, Straße, Ort"></label>
     </div>
     <label class="field"><span>Beschreibung (erscheint im Discord-Event)</span>
