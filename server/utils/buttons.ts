@@ -6,6 +6,7 @@
  * an:ab:<event> („Doch nicht dabei“ unter der Bestätigung),
  * test:knopf|formular (Test-Nachricht aus /orga).
  */
+import { withEventParam } from '../../shared/utils/eventLink'
 
 const STYLE = { primary: 1, secondary: 2, success: 3, danger: 4, link: 5 } as const
 
@@ -64,13 +65,14 @@ export function approvalButtons(personId: number) {
  * Erinnerungen. Die Antwort sieht nur, wer drückt; einen Zähler gibt es bewusst nicht. Ohne Interactions nur der Link.
  */
 export function announceButtons(eventId: number) {
-  if (!interactionsEnabled()) return [row(link('Zum Planner', appUrl()))]
-  return [row(action('Bin dabei', `an:zu:${eventId}`, STYLE.success), action('Bin nicht dabei', `an:nein:${eventId}`, STYLE.danger), link('Zum Planner', appUrl()))]
+  const url = withEventParam(appUrl(), eventId)
+  if (!interactionsEnabled()) return [row(link('Zum Planner', url))]
+  return [row(action('Bin dabei', `an:zu:${eventId}`, STYLE.success), action('Bin nicht dabei', `an:nein:${eventId}`, STYLE.danger), link('Zum Planner', url))]
 }
 
 /** Unter der Bestätigung (nur für die Person sichtbar): „Doch nicht“ und zur Platzwahl */
 export function announceUndoButtons(eventId: number) {
-  return [row(link('Platz wählen', appUrl()), action('Doch nicht dabei', `an:ab:${eventId}`, STYLE.secondary))]
+  return [row(link('Platz wählen', withEventParam(appUrl(), eventId)), action('Doch nicht dabei', `an:ab:${eventId}`, STYLE.secondary))]
 }
 
 /** Test-Nachricht aus /orga: prüft, ob Discord den Planner erreicht (Knopf) und ob Formulare gehen (wie „Ich habe gebucht“) */

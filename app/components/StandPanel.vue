@@ -191,7 +191,8 @@ function join() {
     if (editing.value) sessionStorage.setItem(DRAFT, JSON.stringify({ nick: nick.value, contactId: contactId.value, waitlist: forWaitlist.value }))
   }
   catch { /* dann eben neu ausfüllen */ }
-  location.href = '/auth/discord?join=1&redirect=' + encodeURIComponent(editing.value ? '/?registrieren=1' : '/')
+  const eventId = eventLinkParam(route.query.event)
+  location.href = '/auth/discord?join=1&redirect=' + encodeURIComponent(withEventParam(editing.value ? '/?registrieren=1' : '/', eventId))
 }
 
 async function deleteAccount() {
@@ -225,7 +226,8 @@ onMounted(() => {
     if (draft?.contactId) contactId.value = draft.contactId
     if (q.beitritt === 'ok' && draft?.contactId) submit()
   }
-  if (q.beitritt || q.registrieren) router.replace({ query: {} })
+  // Hinweise aus der Adresse nehmen; die Event-Nummer bleibt, damit der Hinweis oben stehen bleibt
+  if (q.beitritt || q.registrieren) router.replace({ query: q.event ? { event: q.event } : {} })
 })
 </script>
 

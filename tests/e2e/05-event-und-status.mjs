@@ -19,6 +19,15 @@ export default async function (ctx) {
   await expectStatus(anna.post(`/api/orga/events/${ev2.data.id}/discord`), 403, 'Teilnehmer erzeugt Discord-Event')
   const dc = await leader.post(`/api/orga/events/${ev2.data.id}/discord`)
   check(dc.status === 500 && /Bot ist nicht eingerichtet/.test(dc.data.statusMessage), `Discord-Event ohne Bot: verständlicher Fehler (${dc.status})`)
+  const dcOld = await leader.post(`/api/orga/events/${ev.data.id}/discord`)
+  check(dcOld.status === 409 && /nur für das aktuelle Event/.test(dcOld.data.statusMessage), `kein neues Discord-Event für ein nicht aktuelles Event (${dcOld.status})`)
+  const linked = async q => (await anna.get(`/api/sitzplan${q}`)).data
+  const old = await linked(`?event=${ev.data.id}`)
+  check(old.linkedEvent?.name === `Test-LAN ${stamp}` && old.event?.name === `Test-LAN ${stamp} II`, `Link mit Nummer des vorigen Events: Hinweis mit beiden Namen (${old.linkedEvent?.name})`)
+  for (const q of [`?event=${ev2.data.id}`, '', '?event=999999', '?event=abc']) {
+    const r = await linked(q)
+    check(r.linkedEvent === null && r.event?.name === `Test-LAN ${stamp} II`, `Link ${q || 'ohne Nummer'}: kein Hinweis, Sitzplan wie bisher`)
+  }
   await expectStatus(leader.post('/api/orga/teilnehmer', { personId: persons.find(p => p.discordId === ID.ben).id }), 409, 'Ben steht schon als offen im neuen Event')
   await expectStatus(leader.patch(`/api/orga/events/${ev2.data.id}`, { registrationOpen: true }), 200, 'Registrierung im neuen Event öffnen')
   check((await leader.get('/api/sitzplan')).data.event.location === 'Stadthalle', 'Ort übersteht späteres Ändern der Registrierung')
@@ -41,6 +50,7 @@ export default async function (ctx) {
   else {
     check(cemAnn.data?.type === 4 && cemAnn.data.data.flags === 64 && /dabei!/.test(cemAnn.data.data.content), `Ankündigung: Cem sagt per Knopf zu, nur für ihn sichtbar (${cemAnn.data?.data?.content})`)
     check((await regOf(ID.cem))?.status === 'zugesagt', 'Ankündigung: Cem ist im Planner zugesagt')
+    check(JSON.stringify(cemAnn.data.data.components).includes(`?event=${ev2.data.id}`), 'Ankündigung: Link „Platz wählen“ trägt die Event-Nummer')
     const undo = await annPress(`an:ab:${ev2.data.id}`, '2')
     check(undo.data?.type === 7 && /abgemeldet/.test(undo.data.data.content) && (await regOf(ID.cem))?.status === 'abgesagt', '„Doch nicht dabei“: Cem ist abgesagt, Bestätigung geändert')
     const again = await annPress(`an:zu:${ev2.data.id}`)

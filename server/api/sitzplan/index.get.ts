@@ -38,6 +38,11 @@ export default defineEventHandler(async (event) => {
   const actor = await requireInvited(event)
   const db = useDb()
   const ev = currentEvent(db)
+  // Link aus Discord mit Nummer eines anderen Events (`/?event=3`): nur dessen Name, damit oben ein Hinweis steht
+  const linkedId = eventLinkParam(getQuery(event).event)
+  const linked = linkedId && linkedId !== ev?.id
+    ? db.select({ id: tables.events.id, name: tables.events.name }).from(tables.events).where(eq(tables.events.id, linkedId)).get() ?? null
+    : null
   const contactRows = db.select().from(tables.contacts).orderBy(asc(tables.contacts.nick)).all()
   const contacts = contactRows.map(c => ({ id: c.id, nick: c.nick, color: c.color }))
   /** wer selbst Kontaktperson ist, erscheint im Plan in seiner eigenen Farbe */
@@ -57,6 +62,7 @@ export default defineEventHandler(async (event) => {
     : null
 
   return {
+    linkedEvent: linked,
     event: ev && rules
       ? {
           name: ev.name, startsAt: ev.startsAt, endsAt: ev.endsAt, location: ev.location,
