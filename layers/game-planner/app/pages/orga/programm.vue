@@ -95,6 +95,10 @@ const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEv
         </button>
         <button v-if="data.botConfigured && hasDiscordItems" class="btn" :disabled="busy" @click="syncDiscord">Discord-Events aktualisieren</button>
       </div>
+      <p v-if="data?.event && !data.event.isCurrent && data.botConfigured" class="muted small">
+        Das ist nicht das aktuelle Event: Hier lässt sich das Programm vorplanen, neue Discord-Events entstehen aber erst, wenn es das aktuelle Event ist.
+        Schon angelegte Discord-Events lassen sich weiter ändern und löschen.
+      </p>
       <p v-if="data?.event && !data.event.startsAt" class="muted small">Das Event hat noch keine Startzeit, deshalb steht hier nur „Tag N“.</p>
       <p v-if="note" class="small note" :class="{ err: isError }">{{ note }}</p>
     </section>
@@ -107,6 +111,7 @@ const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEv
         Der Bot braucht im Kanal „Kanal ansehen“ und „Verbinden“.
       </p>
       <p v-if="voice?.error" class="err small">{{ voice.error }}</p>
+      <p v-else-if="voice && data.voiceChannelId && !voiceName" class="err small">Der gespeicherte Kanal ist kein Sprachkanal (mehr) auf dem Server. Bitte neu wählen.</p>
       <div v-else class="row">
         <select v-model="voiceChannel" aria-label="Sprachkanal fürs Programm">
           <option value="">kein Kanal (alle Events mit Ort)</option>
@@ -169,7 +174,7 @@ const hasDiscordItems = computed(() => data.value?.items.some(i => i.asDiscordEv
         </p>
         <div class="row">
           <a v-if="it.discordEventUrl" :href="it.discordEventUrl" target="_blank" rel="noopener" class="small">📅 Discord-Event</a>
-          <span v-else-if="it.asDiscordEvent" class="muted small">📅 Discord-Event noch nicht angelegt</span>
+          <span v-else-if="it.asDiscordEvent" class="muted small">📅 Discord-Event {{ data.event?.isCurrent ? 'noch nicht angelegt' : 'folgt, wenn das Event aktuell ist' }}</span>
           <button class="btn small" :disabled="busy" @click="openEdit(it)">Bearbeiten</button>
           <button class="btn small danger" :disabled="busy" @click="remove(it)">Löschen</button>
         </div>

@@ -10,5 +10,5 @@ export default defineEventHandler(async (event) => {
   saveGamePlannerSettings({ eventVoiceChannelId: body.voiceChannelId })
   if (!body.eventId) return { ...programOverview(null), note: 'Gespeichert.' }
   const { notes } = discordConfigured() ? await syncProgramDiscordAll(body.eventId) : { notes: [] }
-  return { ...programOverview(body.eventId), ...(notes.length ? { warning: notes.join('\n') } : { note: 'Gespeichert, Discord-Events angepasst.' }) }
+  return { ...programOverview(body.eventId), ...(notes.length ? { warning: notes.join('\n') } : { note: programEventIsCurrent(body.eventId) ? 'Gespeichert, Discord-Events angepasst.' : 'Gespeichert. Neue Discord-Events entstehen erst, wenn das Event das aktuelle ist.' }) }
 })

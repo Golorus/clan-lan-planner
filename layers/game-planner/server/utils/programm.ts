@@ -29,6 +29,11 @@ function itemOf(id: number) {
   return it
 }
 
+/** Ist das Event das aktuelle? Nur dafür entstehen neue Discord-Events (Hinweise in den Antworten) */
+export function programEventIsCurrent(eventId: number) {
+  return eventOf(eventId).isCurrent
+}
+
 export function parseProgramBody(raw: Record<string, unknown>): ProgramInput {
   const r = parseProgramInput(raw)
   if ('error' in r) throw bad(r.error)
@@ -75,7 +80,7 @@ export function programOverview(eventId?: number | null) {
 // ── Discord-Event je Programmpunkt ──
 
 /**
- * Discord-Event des Punkts angleichen: anlegen/aktualisieren, solange er gewünscht ist und noch bevorsteht; löschen,
+ * Discord-Event des Punkts angleichen: anlegen (nur im aktuellen Event) bzw. aktualisieren, solange er gewünscht ist und noch bevorsteht; löschen,
  * wenn er nicht mehr gewünscht ist. Vergangene Events bleiben, wie sie sind. Gibt einen Hinweis für die Orga zurück
  * (null = nichts zu sagen); ein Fehler bei Discord bricht das Speichern nicht ab.
  */
@@ -90,22 +95,29 @@ export async function syncProgramDiscord(it: ItemRow, ev: EventRow, now = new Da
       }
       return null
     }
+    // neue Discord-Events nur fürs aktuelle Event; schon angelegte bleiben änderbar (auch nach einem Wechsel, sonst gingen „Interessiert“-Angaben verloren)
+    if (!it.discordEventId && !ev.isCurrent) return null
     const range = programUtcRange(ev.startsAt, it)
     if (!range) return 'Discord-Event nicht angelegt: Das Event hat noch keine Startzeit.'
     if (new Date(range.start).getTime() < now.getTime() + 60_000) return null
     const voice = programVoiceChannelId()
     const id = await upsertScheduledEvent(it.discordEventId, {
       name: it.title,
-      description: programEventDescription({ description: it.description, links: readLinks(it.links) }),
+      description: programEventDescription({ description: it.description, links: readLinks(it.links) }, ev.name),
       location: programEventLocation(it),
       channelId: programUsesVoice(it, voice) ? voice : null,
       start: range.start,
       end: range.end,
-    })
+    }, { recreate: ev.isCurrent })
     if (id !== it.discordEventId) db.update(PI).set({ discordEventId: id }).where(eq(PI.id, it.id)).run()
     return null
   }
   catch (e) {
+    // in Discord von Hand gelöscht und das Event ist nicht (mehr) das aktuelle: nur vergessen, nicht neu anlegen
+    if (e instanceof DiscordError && e.status === 404) {
+      db.update(PI).set({ discordEventId: null }).where(eq(PI.id, it.id)).run()
+      return null
+    }
     console.error('[programm] Discord-Event:', e instanceof Error ? e.message : e)
     return `Discord-Event „${it.title}“: ${e instanceof Error ? e.message : String(e)}`
   }
