@@ -91,8 +91,13 @@ const canSave = computed(() => !!matches.value && (editing.value || (name.value.
 
 async function save() {
   const n = chosen.value.length
-  const skipped = (matches.value ?? []).filter(m => !m.choice).length
-  if (skipped && !confirm(`${skipped} Nick(s) sind keiner Person zugeordnet und werden weggelassen. Trotzdem speichern?`)) return
+  // wer bisher dabei war und jetzt fehlt: Zusage wird „abgesagt“, ein Platz an dieser LAN wird frei (Buchung und Protokoll bleiben)
+  const keep = new Set(chosen.value)
+  const nickOf = new Map((data.value?.people ?? []).map(p => [p.id, p.nick]))
+  const dropped = (editing.value?.participants ?? []).filter(pid => !keep.has(pid)).map(pid => nickOf.get(pid) ?? `#${pid}`)
+  if (dropped.length && !confirm(`Aus ${editing.value!.name} nehmen: ${dropped.join(', ')}?\n\nIhre Zusage wird „abgesagt“, ein Platz an dieser LAN wird frei. Buchungsstand und Protokoll bleiben; dazunehmen geht jederzeit wieder.`)) return
+  const unassigned = (matches.value ?? []).filter(m => !m.choice && m.personId === null).length
+  if (unassigned && !confirm(`${unassigned} Nick(s) sind keiner Person zugeordnet und werden weggelassen. Trotzdem speichern?`)) return
   const ok = await run(async () => {
     if (editing.value) {
       const r = await api<{ added: number, removed: number }>(`/api/orga/teilnahmen/${editing.value.id}`, { method: 'PUT', body: { personIds: chosen.value } })

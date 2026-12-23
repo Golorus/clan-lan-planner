@@ -3,9 +3,10 @@ import { and, eq, inArray } from 'drizzle-orm'
 /**
  * Setzt die Teilnehmer einer vorbeien LAN (Orga › Teilnahmen): die genannten Personen stehen danach als „zugesagt“
  * darin, wer bisher zugesagt war und fehlt, als „abgesagt“ (ohne Platz). Nur für Events, die die Aufrufer als vorbei
- * geprüft haben; schickt nichts, ändert keine Rolle, keine Warteliste.
+ * geprüft haben; schickt nichts, ändert keine Rolle, keine Warteliste. Buchungsstand bleibt, ein frei gewordener Platz
+ * steht im Protokoll.
  */
-export function setAttendance(tx: Tx, eventId: number, personIds: number[]) {
+export function setAttendance(tx: Tx, eventId: number, personIds: number[], actor: Pick<Actor, 'discordId' | 'name'> | null) {
   const wanted = [...new Set(personIds)]
   const P = tables.persons
   const R = tables.registrations
@@ -37,6 +38,9 @@ export function setAttendance(tx: Tx, eventId: number, personIds: number[]) {
     tx.update(R).set({ status: 'abgesagt', statusAt: now, seat: null, double: false, updatedAt: now })
       .where(and(eq(R.id, reg.id), eq(R.eventId, eventId))).run()
     removed++
+    // der Platz steht danach im Protokoll (wer an dieser LAN wo saß), nicht mehr an der Zusage
+    const nick = tx.select({ nick: P.nick }).from(P).where(eq(P.id, reg.personId)).get()?.nick ?? ''
+    writeLog(tx, eventId, actor, { action: 'nachgetragen', registration: { id: reg.id, nick }, fromSeat: reg.seat, detail: 'war nicht dabei: Zusage → abgesagt' })
   }
   return { added, removed, total: wanted.length }
 }

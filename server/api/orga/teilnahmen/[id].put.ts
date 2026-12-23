@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     const ev = tx.select().from(tables.events).where(eq(tables.events.id, id)).get()
     if (!ev) throw createError({ statusCode: 404, statusMessage: 'Dieses Event gibt es nicht (mehr).' })
     if (ev.isCurrent || !eventEnded(ev)) throw createError({ statusCode: 409, statusMessage: 'Teilnahmen lassen sich nur für vorbeie LANs bearbeiten, nicht für die aktuelle oder eine kommende.' })
-    const result = setAttendance(tx, ev.id, body.personIds)
+    const result = setAttendance(tx, ev.id, body.personIds, leader)
     if (result.added || result.removed) writeLog(tx, ev.id, leader, { action: 'nachgetragen', detail: `Teilnahmen bearbeitet: ${result.added} dazu, ${result.removed} raus` })
     return result
   })

@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 409, statusMessage: `${fields.name} am ${body.startDate} gibt es schon. Teilnehmer dort über „Bearbeiten“ ändern.` })
     }
     const created = tx.insert(E).values({ ...fields, registrationOpen: false, isCurrent: false, createdAt: new Date() }).returning({ id: E.id }).get()
-    const result = setAttendance(tx, created.id, body.personIds)
+    const result = setAttendance(tx, created.id, body.personIds, leader)
     writeLog(tx, created.id, leader, { action: 'nachgetragen', detail: `Frühere LAN mit ${result.added} Teilnehmern nachgetragen` })
     return { id: created.id, ...result }
   })
