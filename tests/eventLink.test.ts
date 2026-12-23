@@ -25,6 +25,9 @@ describe('nur ein LAN-Discord-Event', () => {
   it('andere, nicht beendete LAN mit Discord-Event blockiert', () => {
     expect(discordEventBlockers([ev(1, 'd1', '2027-01-10T14:00'), ev(2, null, '2027-11-21T14:00')], 2, now, ms).map(e => e.name)).toEqual(['LAN 1'])
   })
+  it('ohne oder mit kaputtem Ende: blockiert sicherheitshalber', () => {
+    expect(discordEventBlockers([ev(1, 'd1', ''), ev(3, 'd3', 'kaputt')], 2, now, ms).map(e => e.id)).toEqual([1, 3])
+  })
   it('beendete LAN, LAN ohne Discord-Event und die eigene blockieren nicht', () => {
     expect(discordEventBlockers([ev(1, 'd1', '2026-11-22T14:00'), ev(3, null, '2027-01-01T10:00'), ev(2, 'd2', '2027-11-21T14:00')], 2, now, ms)).toEqual([])
   })

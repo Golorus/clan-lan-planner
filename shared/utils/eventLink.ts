@@ -25,14 +25,19 @@ export function withEventParam(url: string, eventId: number | null | undefined) 
 
 /**
  * Es soll nie zwei LAN-Discord-Events gleichzeitig geben: Welche anderen, noch nicht beendeten LANs haben noch eines?
- * endsAt ist Ortszeit Berlin; endUtcMs rechnet sie um (Aufrufer gibt berlinToUtcIso mit). Ohne Ende blockiert sie.
+ * endsAt ist Ortszeit Berlin; endUtcMs rechnet sie um (Aufrufer gibt berlinToUtcIso mit). Ohne oder mit kaputtem
+ * Ende blockiert sie.
  */
 export function discordEventBlockers<T extends { id: number, discordEventId: string | null, endsAt: string }>(
   events: T[], forId: number, now: Date, endUtcMs: (local: string) => number,
 ): T[] {
   return events.filter((e) => {
     if (e.id === forId || !e.discordEventId) return false
-    const end = e.endsAt ? endUtcMs(e.endsAt) : Number.NaN
+    let end = Number.NaN
+    try {
+      if (e.endsAt) end = endUtcMs(e.endsAt)
+    }
+    catch { /* kaputtes Ende: sicherheitshalber blockieren */ }
     return Number.isNaN(end) || end > now.getTime()
   })
 }
