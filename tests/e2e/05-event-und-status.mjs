@@ -2,7 +2,7 @@ import { check, login, expectStatus, ID, interaction } from './lib.mjs'
 
 /** Folge-Event, Zusage/Absage, Frist der Bedarfsabfrage */
 export default async function (ctx) {
-  let { ROT, anna, ben, cem, ev, leader, persons, plan, rot, stamp } = ctx
+  let { ROT, anna, anon, ben, cem, ev, leader, persons, plan, rot, stamp } = ctx
   console.log('Neues Event')
   const ev2 = await expectStatus(leader.post('/api/orga/events', { name: `Test-LAN ${stamp} II`, startsAt: '2027-11-19T18:00', endsAt: '2027-11-21T14:00', copyRowsFrom: ev.data.id, makeCurrent: true }), 200, 'Folge-Event mit Reihen')
   plan = (await leader.get('/api/sitzplan')).data
@@ -21,13 +21,17 @@ export default async function (ctx) {
   check(dc.status === 500 && /Bot ist nicht eingerichtet/.test(dc.data.statusMessage), `Discord-Event ohne Bot: verständlicher Fehler (${dc.status})`)
   const dcOld = await leader.post(`/api/orga/events/${ev.data.id}/discord`)
   check(dcOld.status === 409 && /nur für das aktuelle Event/.test(dcOld.data.statusMessage), `kein neues Discord-Event für ein nicht aktuelles Event (${dcOld.status})`)
-  const linked = async q => (await anna.get(`/api/sitzplan${q}`)).data
-  const old = await linked(`?event=${ev.data.id}`)
-  check(old.linkedEvent?.name === `Test-LAN ${stamp}` && old.event?.name === `Test-LAN ${stamp} II`, `Link mit Nummer des vorigen Events: Hinweis mit beiden Namen (${old.linkedEvent?.name})`)
+  const link = async (who, q) => (await who.get(`/api/sitzplan/link${q}`)).data
+  const old = await link(anna, `?event=${ev.data.id}`)
+  check(old.other === true && old.linked === `Test-LAN ${stamp}` && old.current === `Test-LAN ${stamp} II`, `Link mit Nummer des vorigen Events: Karte mit beiden Namen (${old.linked} / ${old.current})`)
+  const oldAnon = await link(anon, `?event=${ev.data.id}`)
+  check(oldAnon.other === true && oldAnon.linked === null && oldAnon.current === null, 'ohne Login: Karte ohne Namen nicht veröffentlichter LANs')
   for (const q of [`?event=${ev2.data.id}`, '', '?event=999999', '?event=abc']) {
-    const r = await linked(q)
-    check(r.linkedEvent === null && r.event?.name === `Test-LAN ${stamp} II`, `Link ${q || 'ohne Nummer'}: kein Hinweis, Sitzplan wie bisher`)
+    check((await link(anon, q)).other === false, `Link ${q || 'ohne Nummer'}: keine Karte, Seite wie bisher`)
   }
+  check((await leader.get('/api/orga/events')).data.every(e => e.discordBlockedBy === null), 'ohne Discord-Events blockiert keine LAN')
+  check((await leader.del(`/api/orga/events/${ev.data.id}/discord`)).data?.removed === false, 'Discord-Event entfernen ohne Discord-Event: nichts zu tun')
+  await expectStatus(anna.del(`/api/orga/events/${ev.data.id}/discord`), 403, 'Teilnehmer entfernt Discord-Event')
   await expectStatus(leader.post('/api/orga/teilnehmer', { personId: persons.find(p => p.discordId === ID.ben).id }), 409, 'Ben steht schon als offen im neuen Event')
   await expectStatus(leader.patch(`/api/orga/events/${ev2.data.id}`, { registrationOpen: true }), 200, 'Registrierung im neuen Event öffnen')
   check((await leader.get('/api/sitzplan')).data.event.location === 'Stadthalle', 'Ort übersteht späteres Ändern der Registrierung')

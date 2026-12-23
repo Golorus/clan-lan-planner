@@ -8,7 +8,14 @@ const route = useRoute()
 // nur nach Discord-Login für Eingeladene; sonst 401 (anmelden) oder 403 (Freigabe nötig, nicht auf unserem Server)
 // Link aus Discord mit Event-Nummer (`/?event=3`): gehört er zu einem anderen Event, steht oben ein Hinweis
 const linkedId = computed(() => eventLinkParam(route.query.event))
-const { data, refresh, error: loadError } = await useFetch('/api/sitzplan', { key: 'sitzplan', query: computed(() => linkedId.value ? { event: linkedId.value } : {}) })
+const { data: link } = await useFetch('/api/sitzplan/link', { key: 'sitzplan-link', query: computed(() => ({ event: linkedId.value ?? '' })) })
+const otherLan = computed(() => !!linkedId.value && !!link.value?.other)
+/** bewusst zur aktuellen LAN wechseln: Nummer weg, der Rest (z. B. registrieren=1 nach dem Login) bleibt */
+function toCurrent() {
+  const { event: _drop, ...rest } = route.query
+  return navigateTo({ path: '/', query: rest })
+}
+const { data, refresh, error: loadError } = await useFetch('/api/sitzplan', { key: 'sitzplan' })
 const gate = computed(() => {
   const e = loadError.value
   if (!e) return null
@@ -90,13 +97,15 @@ const joinHref = computed(() => '/auth/discord?join=1&redirect=' + encodeURIComp
       Die Anmeldung mit Discord hat nicht geklappt. Bitte noch einmal versuchen.
     </p>
     <p v-if="route.query.geloescht === '1'" class="card notice">Deine Daten sind gelöscht.</p>
-    <p v-if="data?.linkedEvent" class="card notice">
-      Dieser Link gehört zur <strong>{{ data.linkedEvent.name }}</strong>.
-      <template v-if="data.event">Aktuell ist die <strong>{{ data.event.name }}</strong>, deshalb siehst du hier deren Sitzplan.</template>
-      <template v-else>Gerade ist kein Event aktuell.</template>
-    </p>
+    <section v-if="otherLan" class="card gate other-lan">
+      <h1>Diese LAN ist gerade nicht aktuell</h1>
+      <p v-if="link?.linked">Der Link gehört zur <strong>{{ link.linked }}</strong>. Hier planen wir gerade <template v-if="link.current">die <strong>{{ link.current }}</strong></template><template v-else>eine andere LAN</template>.</p>
+      <p v-else>Der Link gehört zu einer LAN, die wir gerade nicht planen.</p>
+      <p class="muted">Zusagen und Plätze gelten immer für die aktuelle LAN. Schau also kurz, ob du wirklich zu der willst.</p>
+      <button class="btn primary" @click="toCurrent()">Zur {{ link?.current || 'aktuellen LAN' }}</button>
+    </section>
 
-    <section v-if="gate === 'login'" class="card gate">
+    <section v-else-if="gate === 'login'" class="card gate">
       <h1>{{ appName }}</h1>
       <p>Hier planen wir unsere Events: wer dabei ist, wer wo sitzt, wer schon gebucht hat. Melde dich mit Discord an, um mitzumachen.</p>
       <a class="btn discord" :href="loginHref">Mit Discord anmelden</a>
