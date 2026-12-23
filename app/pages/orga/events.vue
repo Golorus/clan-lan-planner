@@ -30,8 +30,17 @@ async function run(fn: () => Promise<unknown>) {
 }
 
 const patch = (id: number, body: Record<string, unknown>) => run(() => api(`/api/orga/events/${id}`, { method: 'PATCH', body }))
+const current = computed(() => data.value?.find(e => e.isCurrent) ?? null)
+/** Rückfrage vor dem Umschalten: was am aktuellen Event hängt */
+function confirmSwitch(name: string) {
+  return confirm(`„${name}“ zum aktuellen Event machen?${current.value ? ` „${current.value.name}“ ist dann nicht mehr aktuell.` : ''}\n\n`
+    + `• Sitzplan, Anmeldung und „Bin dabei“ gelten dann für dieses Event, alle bekannten Personen stehen darin als „offen“. Die Knöpfe in Ankündigung und Thread des bisherigen Events antworten nur noch „nicht mehr aktuell“.\n`
+    + `• Die ${eventRoleName} haben dann nur die Zugesagten dieses Events; alle anderen verlieren sie (bei einem neuen Event also alle) und damit den Zugang zu den Kanälen dahinter.\n`
+    + `• Spielrunden, Teilnehmer, Nachrichten, Erinnerungen und Warteliste beziehen sich auf dieses Event; die des bisherigen stehen still.\n\n`
+    + `Zurückschalten geht mit „Zum aktuellen machen“ am anderen Event: Rolle und Anmeldung kommen zurück, die „offen“-Einträge im neuen Event bleiben.`)
+}
 function makeCurrent(id: number, name: string) {
-  if (confirm(`„${name}“ zum aktuellen Event machen? Der Sitzplan zeigt dann dieses Event, alle bekannten Personen stehen darin als „offen“, und die ${eventRoleName} gilt für die Zugesagten dieses Events.`)) patch(id, { isCurrent: true })
+  if (confirmSwitch(name)) patch(id, { isCurrent: true })
 }
 
 const editing = ref<number | null>(null)
@@ -52,10 +61,19 @@ async function save(id: number, fields: EventFields) {
 
 const createKey = ref(0)
 async function create(fields: EventFields & { copyRowsFrom?: number | null, makeCurrent?: boolean }) {
+  if (fields.makeCurrent && current.value && !confirmSwitch(fields.name)) return
   if (await run(() => api('/api/orga/events', { method: 'POST', body: fields }))) {
     info.value = `„${fields.name}“ angelegt.`
     createKey.value++
   }
+}
+
+async function removeDiscord(id: number, name: string) {
+  if (!window.confirm(`Discord-Event der ${name} entfernen?\n\nEs wird in Discord gelöscht. Wer dort „Interessiert“ gedrückt hat, verliert das, und es lässt sich nicht wiederherstellen.`)) return
+  await run(async () => {
+    await api(`/api/orga/events/${id}/discord`, { method: 'DELETE' })
+    info.value = `Discord-Event der ${name} entfernt.`
+  })
 }
 
 async function discord(id: number) {
@@ -94,10 +112,13 @@ async function discord(id: number) {
           <button class="btn small" :disabled="busy" @click="editing = e.id">Bearbeiten</button>
           <button class="btn small" :disabled="busy" @click="editingReg = editingReg === e.id ? null : e.id">Fristen &amp; Buchung</button>
           <button v-if="!e.isCurrent" class="btn small" :disabled="busy" @click="makeCurrent(e.id, e.name)">Zum aktuellen machen</button>
-          <button class="btn small discord" :disabled="busy" :title="e.location ? '' : 'Erst einen Ort eintragen'" @click="discord(e.id)">
+          <button v-if="e.discordEventUrl || (e.isCurrent && !e.discordBlockedBy)" class="btn small discord" :disabled="busy" :title="e.location ? '' : 'Erst einen Ort eintragen'" @click="discord(e.id)">
             {{ e.discordEventUrl ? 'Discord-Event aktualisieren' : 'Discord-Event erstellen' }}
           </button>
+          <span v-else-if="e.isCurrent" class="small muted">Discord-Event erst, wenn das der {{ e.discordBlockedBy }} entfernt ist (nie zwei LAN-Events zugleich)</span>
+          <span v-else class="small muted" title="Der Link im Discord-Event führt zum Sitzplan, und der zeigt immer das aktuelle Event.">Discord-Event erst, wenn es das aktuelle ist</span>
           <a v-if="e.discordEventUrl" class="small" :href="e.discordEventUrl" target="_blank" rel="noopener">In Discord ansehen</a>
+          <button v-if="e.discordEventUrl && !e.isCurrent" class="btn small" :disabled="busy" @click="removeDiscord(e.id, e.name)">Discord-Event entfernen</button>
           <button v-if="e.isCurrent && !e.announceUrl" class="btn small discord" :disabled="busy" @click="announcing = announcing === e.id ? null : e.id">In Discord ankündigen</button>
           <a v-if="e.announceUrl" class="small" :href="e.announceUrl" target="_blank" rel="noopener">Ankündigung</a>
           <a v-if="e.threadUrl" class="small" :href="e.threadUrl" target="_blank" rel="noopener">Thread</a>
@@ -124,7 +145,7 @@ async function discord(id: number) {
 
     <section class="card">
       <h2>Neues Event</h2>
-      <p class="muted small">Personen und Kontaktpersonen bleiben. Wird das neue Event das aktuelle, stehen alle bekannten Personen darin als „offen“; Fristen und Buchung danach unter „Fristen &amp; Buchung“.</p>
+      <p class="muted small">Personen und Kontaktpersonen bleiben. Gibt es schon ein aktuelles Event, bleibt es aktuell, außer du kreuzt es unten an; so lässt sich die nächste LAN in Ruhe vorplanen. Wird das neue Event das aktuelle, stehen alle bekannten Personen darin als „offen“; Fristen und Buchung danach unter „Fristen &amp; Buchung“.</p>
       <EventForm :key="createKey" :copy-from="data ?? []" submit-label="Event anlegen" :busy="busy" @submit="create" />
     </section>
   </div>

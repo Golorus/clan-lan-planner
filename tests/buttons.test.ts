@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { announceButtons, bookingButtons, offerButtons, parseCustomId, statusButtons, testButtons } from '../server/utils/buttons'
+import { announceButtons, announceUndoButtons, bookingButtons, offerButtons, parseCustomId, statusButtons, testButtons } from '../server/utils/buttons'
 
 /** buttons.ts nutzt Nuxt-Auto-Imports (useRuntimeConfig, appUrl); hier stehen sie als Platzhalter */
 function setup(publicKey: string) {
@@ -44,7 +44,8 @@ describe('Knöpfe je Einstellung', () => {
 
   it('Ankündigung: „Bin dabei“ und „Bin nicht dabei“ nur mit Public Key, sonst nur der Link', () => {
     setup('ab'.repeat(32))
-    expect(all(announceButtons(4)).map(b => b.custom_id ?? b.url)).toEqual(['an:zu:4', 'an:nein:4', 'https://planner.example.de/'])
+    expect(all(announceButtons(4)).map(b => b.custom_id ?? b.url)).toEqual(['an:zu:4', 'an:nein:4', 'https://planner.example.de/?event=4'])
+    expect(all(announceUndoButtons(4)).map(b => b.custom_id ?? b.url)).toEqual(['https://planner.example.de/?event=4', 'an:ab:4'])
     setup('')
     expect(all(announceButtons(4)).every(b => b.url && !b.custom_id)).toBe(true)
   })

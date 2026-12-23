@@ -68,7 +68,7 @@ export default async function (ctx) {
 
   const created = await spielen(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('plätze', 2, 4), opt('notiz', 'nur Spaß'))
   check(created.data?.type === 4 && /Testspiel E2E #1 · Duell/.test(created.data.data.content) && /nur Spaß/.test(created.data.data.content), 'neues Spiel mit Plätzen angelegt')
-  // Link zum Spiel (Orga › Spiele) als Knopf unter jeder Karte; Discord-Event nur für Orga und nur mit Bot und Kategorie
+  // Link zum Spiel (Orga › Spiele) als Knopf unter jeder Karte; feste Termine laufen übers Programm (/orga/programm)
   const tg = (await ctx.leader.get('/api/orga/spiele')).data.games.find(g => g.name === 'Testspiel E2E')
   check((await ctx.leader.put(`/api/orga/spiele/spiel/${tg.id}`, { link: 'quatsch' })).status === 400, 'Spiel-Link: Unsinn abgewiesen')
   const setLink = await ctx.leader.put(`/api/orga/spiele/spiel/${tg.id}`, { link: 'store.steampowered.com/app/730/' })
@@ -77,9 +77,7 @@ export default async function (ctx) {
   const linkBtn = withLink.data?.data?.components?.[1]?.components?.[0]
   check(linkBtn?.style === 5 && linkBtn.url === 'https://store.steampowered.com/app/730/' && /Steam/.test(linkBtn.label), 'Karte zeigt Knopf „Steam“ mit dem Link des Spiels')
   check((await ctx.leader.get('/api/orga/spiele')).data.games.find(g => g.name === 'Counter-Strike 2')?.link === 'https://store.steampowered.com/app/730/', 'Startliste bringt Steam-Links mit')
-  check(/nur die Orga/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'Sa 20:00'), opt('event', true, 5))).data?.data?.content ?? ''), '/spielen event: nur Orga')
-  check(/Kategorie für Sprachkanäle/.test((await spielen(ORGA, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'Sa 20:00'), opt('event', true, 5))).data?.data?.content ?? ''), '/spielen event: ohne Bot und Kategorie erklärt, was fehlt')
-  check(/24 Stunden/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'in 30 h'))).data?.data?.content ?? ''), '/spielen ohne event: höchstens 24 Stunden im Voraus')
+  check(/24 Stunden/.test((await spielen(p1, opt('spiel', 'Testspiel E2E'), opt('modus', 'Duell'), opt('zeit', 'in 30 h'))).data?.data?.content ?? ''), '/spielen: höchstens 24 Stunden im Voraus')
   const remembered = await interaction({ type: 4, user: { id: ORGA }, data: { name: 'spielen', options: [opt('spiel', 'Testspiel E2E'), opt('modus', '', 3, true)] } })
   check(remembered.data?.data?.choices.some(c => c.value === 'Duell' && /2 Plätze/.test(c.name)), 'Plätze des neuen Modus gemerkt')
   await press(ORGA, btnIds(created)[2], '800000000000000003')

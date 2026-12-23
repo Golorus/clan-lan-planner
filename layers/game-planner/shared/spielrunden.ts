@@ -10,8 +10,6 @@ export const REMIND_BEFORE_MS = 15 * 60_000
 export const OPEN_AFTER_START_MS = 30 * 60_000
 /** weiter als so weit im Voraus wird keine Runde angesetzt */
 export const MAX_AHEAD_MS = 24 * 60 * 60_000
-/** feste Runden als Discord-Event (Orga) dürfen so weit im Voraus liegen */
-export const MAX_AHEAD_EVENT_MS = 14 * 24 * 60 * 60_000
 export const MAX_PLAYERS = 64
 /** Sprachkanal einer Runde: spätestens so lange nach dem Start löscht der Bot ihn (sonst per „Runde beendet“) */
 export const VOICE_KEEP_MS = 4 * 60 * 60_000
@@ -23,7 +21,7 @@ const aheadText = (ms: number) => ms > MAX_AHEAD_MS ? `Höchstens ${Math.round(m
 
 /**
  * Zeit aus /spielen zeit:… lesen: leer oder „jetzt“, „in 30 min“, „in 2 h“, „+45“, „20:30“, „20.30“, „20 Uhr“,
- * mit Tag davor auch „Sa 20:00“ oder „13.12. 20:00“ (für feste Runden weiter im Voraus).
+ * mit Tag davor auch „Sa 20:00“ oder „13.12. 20:00“ (innerhalb von maxAhead).
  * Eine Uhrzeit ohne Tag, die heute schon vorbei ist (mehr als 5 Minuten), gilt für morgen, damit Runden nach Mitternacht gehen.
  */
 export function parseRoundTime(input: string | undefined | null, now: Date, maxAhead = MAX_AHEAD_MS): { at: Date } | { error: string } {
