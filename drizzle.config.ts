@@ -1,3 +1,4 @@
+// Migrationen nur ergänzend: Löschen/Umbenennen erst ein Release später (README, „Datenbank ändern“, tests/migrations.test.ts)
 import { defineConfig } from 'drizzle-kit'
 
 export default defineConfig({
