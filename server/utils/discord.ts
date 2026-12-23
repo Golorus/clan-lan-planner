@@ -410,6 +410,18 @@ export async function setScheduledEventStatus(id: string, status: 2 | 3 | 4) {
   }
 }
 
+/** Gibt es das Discord-Event noch und ist es weder beendet noch abgesagt? */
+export async function scheduledEventExists(id: string) {
+  try {
+    const e = await discordApi<{ status: number }>('GET', `/guilds/${guildId()}/scheduled-events/${id}`)
+    return e.status !== 3 && e.status !== 4
+  }
+  catch (err) {
+    if (err instanceof DiscordError && err.status === 404) return false
+    throw err
+  }
+}
+
 /** Discord-Event löschen; ein schon gelöschtes ist kein Fehler */
 export async function deleteScheduledEvent(id: string) {
   try {
