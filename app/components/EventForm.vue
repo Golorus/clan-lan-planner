@@ -5,7 +5,7 @@ export interface EventFields { name: string, startsAt: string, endsAt: string, l
 const props = withDefaults(defineProps<{
   initial?: Partial<EventFields>
   /** Events, deren Reihen übernommen werden können (nur beim Anlegen) */
-  copyFrom?: Array<{ id: number, name: string, rows: number }>
+  copyFrom?: Array<{ id: number, name: string, rows: number, isCurrent?: boolean }>
   submitLabel?: string
   busy?: boolean
 }>(), { initial: () => ({}), copyFrom: undefined, submitLabel: 'Speichern', busy: false })
@@ -14,7 +14,8 @@ const emit = defineEmits<{ submit: [fields: EventFields & { copyRowsFrom?: numbe
 
 const form = reactive<EventFields>({ name: '', startsAt: '', endsAt: '', location: '', description: '', ...props.initial })
 const copyRowsFrom = ref<number | null>(props.copyFrom?.[0]?.id ?? null)
-const makeCurrent = ref(true)
+// ein neues Event wird nur von selbst das aktuelle, wenn es noch keins gibt (sonst bewusst ankreuzen, mit Rückfrage)
+const makeCurrent = ref(!props.copyFrom?.some(e => e.isCurrent))
 const error = ref('')
 // gleiche Grenze wie der Server (eventFields.ts, MAX_YEARS_AHEAD): fängt Tippfehler wie 7202 statt 2027 ab
 const maxYear = new Date().getFullYear() + 5
@@ -33,7 +34,8 @@ function submit() {
   const badYear = [form.startsAt, form.endsAt].some(t => t < minTime || t > maxTime)
   error.value = badYear ? `Bitte ein Jahr zwischen 2000 und ${maxYear}.` : form.endsAt <= form.startsAt ? 'Das Ende muss nach dem Beginn liegen.' : ''
   if (error.value) return
-  emit('submit', { ...form, ...(props.copyFrom ? { copyRowsFrom: copyRowsFrom.value, makeCurrent: makeCurrent.value } : {}) })
+  // makeCurrent nur, wenn der Haken sichtbar und gesetzt ist; sonst entscheidet der Server (aktuell nur, wenn es keins gibt)
+  emit('submit', { ...form, ...(props.copyFrom ? { copyRowsFrom: copyRowsFrom.value, makeCurrent: !!props.copyFrom.length && makeCurrent.value } : {}) })
 }
 </script>
 

@@ -7,6 +7,8 @@ export default async function (ctx) {
   const a = await expectStatus(leader.post('/api/orga/events', { name: `Programm-LAN ${stamp}`, startsAt: '2030-03-08T18:00', endsAt: '2030-03-10T14:00', location: 'Halle', copyRowsFrom: null, makeCurrent: false }), 200, 'Programm: Event A')
   const b = await expectStatus(leader.post('/api/orga/events', { name: `Programm-LAN ${stamp} II`, startsAt: '2031-03-14T18:00', endsAt: '2031-03-16T14:00', location: 'Halle', copyRowsFrom: null, makeCurrent: false }), 200, 'Programm: Event B')
 
+  const evs = (await leader.get('/api/orga/events')).data
+  check(evs.filter(e => e.isCurrent).length === 1 && !evs.find(e => e.id === a.data.id).isCurrent && !evs.find(e => e.id === b.data.id).isCurrent, 'neues Event ohne makeCurrent: das bisherige bleibt aktuell')
   await expectStatus(leader.post('/api/orga/events', { name: `Tippfehler ${stamp}`, startsAt: '7202-06-21T18:00', endsAt: '7202-06-23T14:00', copyRowsFrom: null, makeCurrent: false }), 400, 'Event mit Jahr 7202 abgelehnt')
   await expectStatus(leader.patch(`/api/orga/events/${a.data.id}`, { startsAt: '7202-03-08T18:00', endsAt: '7202-03-10T14:00' }), 400, 'Event auf Jahr 7202 ändern abgelehnt')
   await expectStatus(rot.get(`/api/orga/programm?event=${a.data.id}`), 403, 'Programm: Teilnehmer sieht es nicht')

@@ -7,7 +7,10 @@ const bodySchema = eventFieldsSchema.extend({
   makeCurrent: z.boolean(),
 })
 
-/** Neues Event; die Personen bleiben und stehen, wenn es das aktuelle wird, darin als „offen“ */
+/**
+ * Neues Event; die Personen bleiben und stehen, wenn es das aktuelle wird, darin als „offen“. Aktuell wird es nur
+ * ausdrücklich (makeCurrent) oder wenn es noch kein aktuelles Event gibt.
+ */
 export default defineEventHandler(async (event) => {
   const leader = await requireLeaderActor(event)
   const body = await readValidatedBody(event, bodySchema.parse)
@@ -15,8 +18,9 @@ export default defineEventHandler(async (event) => {
   const E = tables.events
   let becameCurrent = false
   const id = useDb().transaction((tx) => {
-    const isFirst = !tx.select({ id: E.id }).from(E).get()
-    const makeCurrent = body.makeCurrent || isFirst
+    // von selbst aktuell nur, wenn es noch kein aktuelles Event gibt; sonst nur ausdrücklich (makeCurrent)
+    const hasCurrent = !!tx.select({ id: E.id }).from(E).where(eq(E.isCurrent, true)).get()
+    const makeCurrent = body.makeCurrent || !hasCurrent
     if (makeCurrent) tx.update(E).set({ isCurrent: false }).run()
     const created = tx.insert(E).values({ ...fields, registrationOpen: false, isCurrent: makeCurrent, createdAt: new Date() })
       .returning({ id: E.id }).get()
