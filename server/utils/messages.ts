@@ -240,12 +240,12 @@ export function deliveryStatus<K extends MessageKind>(eventId: number, kinds: K[
   return map
 }
 
-/** Adresse der App für {link}: NUXT_APP_URL oder https://<DOMAIN>/ aus der .env (lokal localhost) */
 /** Link zur Seite mit der Nummer des Events, z. B. für Ankündigung und Discord-Event: `https://…/?event=3` */
 export function eventUrl(eventId: number) {
   return withEventParam(appUrl(), eventId)
 }
 
+/** Adresse der App für {link} in DMs: NUXT_APP_URL oder https://<DOMAIN>/ aus der .env (lokal localhost) */
 export function appUrl() {
   const configured = String(useRuntimeConfig().appUrl || '').trim()
   if (configured) return configured.endsWith('/') ? configured : configured + '/'
