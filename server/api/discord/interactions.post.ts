@@ -27,6 +27,16 @@ interface Interaction {
 }
 
 const link = (label: string, url: string) => ({ type: 1, components: [{ type: 2, style: 5, label, url }] })
+/** Link zur Seite mit der Nummer des Events, zu dem Teilnahme bzw. Angebot gehören; unbekannt: ohne Nummer */
+function regUrl(registrationId: number) {
+  const reg = findRegistrationById(useDb(), registrationId)
+  return reg ? eventUrl(reg.eventId) : appUrl()
+}
+function offerUrl(offerId: number) {
+  const O = tables.waitlistOffers
+  const offer = useDb().select({ eventId: O.eventId }).from(O).where(eq(O.id, offerId)).get()
+  return offer ? eventUrl(offer.eventId) : appUrl()
+}
 
 /** Nachricht ersetzen: Knöpfe weg, Ergebnis darunter */
 function done(original: string | undefined, result: string, components: unknown[] = []) {
@@ -109,9 +119,9 @@ export default defineEventHandler(async (event) => {
       }
       const r = setStatusByButton(userId, action.registrationId, action.status)
       if (action.status === 'zugesagt') {
-        return done(it.message?.content, r.changed ? '✅ Super, du bist dabei! Such dir jetzt deinen Platz aus.' : 'ℹ️ Du hattest schon zugesagt.', [link('Platz wählen', appUrl())])
+        return done(it.message?.content, r.changed ? '✅ Super, du bist dabei! Such dir jetzt deinen Platz aus.' : 'ℹ️ Du hattest schon zugesagt.', [link('Platz wählen', regUrl(action.registrationId))])
       }
-      return done(it.message?.content, r.changed ? '❌ Schade! Du bist abgemeldet. Falls du es dir anders überlegst: einfach auf der Seite wieder zusagen.' : 'ℹ️ Du hattest schon abgesagt.', [link('Zum Sitzplan', appUrl())])
+      return done(it.message?.content, r.changed ? '❌ Schade! Du bist abgemeldet. Falls du es dir anders überlegst: einfach auf der Seite wieder zusagen.' : 'ℹ️ Du hattest schon abgesagt.', [link('Zum Sitzplan', regUrl(action.registrationId))])
     }
 
     if (action.kind === 'booked') {
@@ -124,7 +134,7 @@ export default defineEventHandler(async (event) => {
       const reg = useDb().select({ nick: tables.persons.nick }).from(tables.persons).where(eq(tables.persons.discordId, userId)).get()
       const r = answerOffer(action.offerId, action.accept, { discordId: userId, isLeader: false, name: reg?.nick ?? userId })
       if (r.expired) return done(it.message?.content, 'ℹ️ Das Angebot ist leider schon abgelaufen.')
-      if (r.accepted) return done(it.message?.content, r.seat ? `✅ Willkommen dabei! Dein Platz: ${r.seat}. Du kannst ihn einmal gegen einen anderen freien tauschen.` : '✅ Willkommen dabei! Such dir jetzt im Sitzplan einen freien Platz aus.', [link('Platz aussuchen', appUrl())])
+      if (r.accepted) return done(it.message?.content, r.seat ? `✅ Willkommen dabei! Dein Platz: ${r.seat}. Du kannst ihn einmal gegen einen anderen freien tauschen.` : '✅ Willkommen dabei! Such dir jetzt im Sitzplan einen freien Platz aus.', [link('Platz aussuchen', offerUrl(action.offerId))])
       return done(it.message?.content, '❌ Alles klar, der Platz geht an den Nächsten auf der Warteliste.')
     }
 
@@ -140,7 +150,7 @@ export default defineEventHandler(async (event) => {
     const reg = findRegistrationById(useDb(), action.registrationId)
     if (!reg || reg.discordId !== userId) return reply('Dieser Knopf gehört zu jemand anderem.')
     setRemindersOff(reg.personId, true)
-    return done(it.message?.content, 'ℹ️ Du bekommst keine Erinnerungen mehr. Wieder anstellen kannst du das auf der Seite unter „Meine Daten“.', [link('Zum Sitzplan', appUrl())])
+    return done(it.message?.content, 'ℹ️ Du bekommst keine Erinnerungen mehr. Wieder anstellen kannst du das auf der Seite unter „Meine Daten“.', [link('Zum Sitzplan', eventUrl(reg.eventId))])
   }
   catch (e) {
     const msg = e && typeof e === 'object' && 'statusMessage' in e ? String((e as { statusMessage: string }).statusMessage) : 'Das hat nicht geklappt.'

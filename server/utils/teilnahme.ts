@@ -98,7 +98,7 @@ function applyStatus(tx: Tx, ev: EventRow, reg: Registration, to: Status, actor:
   fx.roles.push(...roleChangeFor(reg, to))
 
   if (to === 'zugesagt') {
-    queueMessage(tx, { kind: 'registrierung', registrationId: reg.id, components: seatLinkButtons(), dedupeKey: `zusage:${ev.id}:${reg.id}` })
+    queueMessage(tx, { kind: 'registrierung', registrationId: reg.id, components: seatLinkButtons(ev.id), dedupeKey: `zusage:${ev.id}:${reg.id}` })
   }
   // wer ein Angebot offen hatte und jetzt etwas anderes will, gibt es weiter
   const offer = to === 'zugesagt' ? null : openOfferOf(tx, reg.id)
@@ -129,7 +129,7 @@ export function offerNext(tx: Tx, ev: EventRow, actor: LogActor | null, now = ne
   const offer = tx.insert(O).values({ eventId: ev.id, registrationId: next.id, seat: null, status: 'offen', createdAt: now, expiresAt })
     .returning({ id: O.id }).get()
   writeLog(tx, ev.id, actor, { action: 'angebot', registration: next, detail: `gilt bis ${expiresAt.toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })}` })
-  queueMessage(tx, { kind: 'angebot', registrationId: next.id, components: offerButtons(offer.id), dedupeKey: `angebot:${offer.id}`, force: true })
+  queueMessage(tx, { kind: 'angebot', registrationId: next.id, components: offerButtons(offer.id, ev.id), dedupeKey: `angebot:${offer.id}`, force: true })
   return offer.id
 }
 
@@ -289,13 +289,13 @@ function promote(tx: Tx, ev: EventRow, reg: Registration, seat: string | null, a
     .where(eq(R.id, reg.id)).run()
   writeLog(tx, ev.id, actor, { action: 'nachgerückt', registration: reg, toSeat: target })
   fx.roles.push(...roleChangeFor(reg, 'zugesagt'))
-  queueMessage(tx, { kind: 'registrierung', registrationId: reg.id, components: seatLinkButtons(), dedupeKey: `zusage:${ev.id}:${reg.id}` })
+  queueMessage(tx, { kind: 'registrierung', registrationId: reg.id, components: seatLinkButtons(ev.id), dedupeKey: `zusage:${ev.id}:${reg.id}` })
   const contact = contactOf(tx, reg.contactId)
   if (contact && contact.discordId !== actor?.discordId) {
     queueMessage(tx, { kind: 'nachgerueckt_kontakt', registrationId: reg.id, to: { discordId: contact.discordId, nick: contact.nick } })
   }
   if (ev.bookingReleasedAt) {
-    queueMessage(tx, { kind: 'buchung', registrationId: reg.id, components: bookingButtons(reg.id, ev.bookingUrl), dedupeKey: `buchung:${ev.id}:${reg.id}:frei`, force: true })
+    queueMessage(tx, { kind: 'buchung', registrationId: reg.id, components: bookingButtons(reg.id, ev.bookingUrl, ev.id), dedupeKey: `buchung:${ev.id}:${reg.id}:frei`, force: true })
   }
   return target
 }
@@ -459,7 +459,7 @@ export function releaseBooking(leader: LogActor | null) {
     if (!ev.bookingReleasedAt) tx.update(tables.events).set({ bookingReleasedAt: now }).where(eq(tables.events.id, ev.id)).run()
     let n = 0
     for (const reg of loadRegistrations(tx, ev.id).filter(r => r.status === 'zugesagt' && r.booking === 'offen')) {
-      if (queueMessage(tx, { kind: 'buchung', registrationId: reg.id, components: bookingButtons(reg.id, ev.bookingUrl), dedupeKey: `buchung:${ev.id}:${reg.id}:frei`, force: true })) n++
+      if (queueMessage(tx, { kind: 'buchung', registrationId: reg.id, components: bookingButtons(reg.id, ev.bookingUrl, ev.id), dedupeKey: `buchung:${ev.id}:${reg.id}:frei`, force: true })) n++
     }
     writeLog(tx, ev.id, leader, { action: 'buchung freigegeben', detail: `${n} Nachrichten` })
     return n
@@ -481,7 +481,7 @@ export function remindNow(actor: Actor, registrationIds: number[] | 'alle') {
   let n = 0
   db.transaction((tx) => {
     for (const r of regs) {
-      if (queueMessage(tx, { kind: 'erinnerung_offen', registrationId: r.id, components: statusButtons(r.id), dedupeKey: `offen:${ev.id}:${r.id}:jetzt:${stamp}`, force: true })) n++
+      if (queueMessage(tx, { kind: 'erinnerung_offen', registrationId: r.id, components: statusButtons(r.id, ev.id), dedupeKey: `offen:${ev.id}:${r.id}:jetzt:${stamp}`, force: true })) n++
     }
     if (n) writeLog(tx, ev.id, actor, { action: 'erinnert', detail: `${n} Offene` })
   })
@@ -522,8 +522,8 @@ export function registrationTick(now = new Date()) {
   if (due.length) {
     db.transaction((tx) => {
       for (const d of due) {
-        const components = d.kind === 'erinnerung_offen' ? statusButtons(d.registrationId)
-          : d.kind === 'erinnerung_platz' ? seatReminderButtons(d.registrationId) : bookingButtons(d.registrationId, ev.bookingUrl)
+        const components = d.kind === 'erinnerung_offen' ? statusButtons(d.registrationId, ev.id)
+          : d.kind === 'erinnerung_platz' ? seatReminderButtons(d.registrationId, ev.id) : bookingButtons(d.registrationId, ev.bookingUrl, ev.id)
         if (queueMessage(tx, { kind: d.kind, registrationId: d.registrationId, components, dedupeKey: d.key })) queued++
       }
     })
@@ -594,7 +594,7 @@ export function offerToByLeader(leader: LogActor, registrationId: number) {
     const expiresAt = new Date(now.getTime() + Math.max(1, ev.offerHours) * HOUR_MS)
     const offer = tx.insert(O).values({ eventId: ev.id, registrationId: reg.id, seat: null, status: 'offen', createdAt: now, expiresAt }).returning({ id: O.id }).get()
     writeLog(tx, ev.id, leader, { action: 'angebot', registration: reg, detail: 'von der Orga' })
-    queueMessage(tx, { kind: 'angebot', registrationId: reg.id, components: offerButtons(offer.id), dedupeKey: `angebot:${offer.id}`, force: true })
+    queueMessage(tx, { kind: 'angebot', registrationId: reg.id, components: offerButtons(offer.id, ev.id), dedupeKey: `angebot:${offer.id}`, force: true })
     return offer.id
   })
   finish(fx)
@@ -649,7 +649,7 @@ export function fixArea(leader: LogActor) {
     for (const r of outside.filter(r => r.booking !== 'gebucht')) {
       tx.update(R).set({ seat: null, updatedAt: now }).where(eq(R.id, r.id)).run()
       writeLog(tx, ev.id, leader, { action: 'freigegeben', registration: r, fromSeat: r.seat, detail: 'außerhalb des gemeldeten Bereichs' })
-      queueMessage(tx, { kind: 'bereich', registrationId: r.id, vars: { platz: r.seat! }, components: seatLinkButtons(), force: true })
+      queueMessage(tx, { kind: 'bereich', registrationId: r.id, vars: { platz: r.seat! }, components: seatLinkButtons(ev.id), force: true })
       removed.push(r.nick)
     }
     // offene Angebote auf Plätze außerhalb: Platz weg, das Angebot bleibt (dann ohne festen Platz)

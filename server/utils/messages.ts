@@ -195,7 +195,10 @@ export function queueAutoMessage(kind: 'registrierung' | 'umsetzung', registrati
     }
     if (!queueMessage(db, { kind, registrationId, sendAfter, force, prevSeat })) return false
   }
-  else if (!queueMessage(db, { kind, registrationId, components: seatLinkButtons(), force })) return false
+  else {
+    const reg = findRegistrationById(db, registrationId)
+    if (!reg || !queueMessage(db, { kind, registrationId, components: seatLinkButtons(reg.eventId), force })) return false
+  }
   kickMessageWorker()
   return true
 }
@@ -270,11 +273,11 @@ export function messageVars(reg: { id: number, nick: string, seat: string | null
     event: ev?.name ?? '',
     datum: ev ? formatEventRange(ev.startsAt, ev.endsAt) : '',
     kontakt: contact?.nick ?? 'die Orga',
-    link: appUrl(),
+    link: eventUrl(reg.eventId),
     frist: ev ? formatDeadline(ev.demandUntil) : '',
     platz_bis: ev ? formatDeadline(ev.bookingFrom) : '',
     countdown: ev ? countdown(deadlineMs(ev.demandUntil), new Date()) || 'ohne Frist' : '',
-    buchungslink: ev?.bookingUrl || appUrl(),
+    buchungslink: ev?.bookingUrl || eventUrl(reg.eventId),
     buchen_bis: ev ? formatDeadline(ev.bookingUntil) : '',
     angebot_bis: offer ? offer.expiresAt.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '',
     code: withCode && ev?.bookingCode ? ev.bookingCode : CODE_MASK,
@@ -337,7 +340,7 @@ async function runWorker() {
         continue
       }
       const withCode = CODE_KINDS.includes(next.kind)
-      const vars = reg ? messageVars(reg, withCode) : { nick: next.nick, platz: '–', event: '', datum: '', kontakt: 'die Orga', link: appUrl() }
+      const vars = reg ? messageVars(reg, withCode) : { nick: next.nick, platz: '–', event: '', datum: '', kontakt: 'die Orga', link: eventUrl(next.eventId) }
       if (next.kind === 'manuell') vars.code = CODE_MASK
       // Übersicht an Kontaktpersonen: fertiger Text, Nicks darin dürfen nicht als Platzhalter gelesen werden
       const text = next.kind === 'kontakt_offen' ? next.body : renderMessage(next.body, vars)
