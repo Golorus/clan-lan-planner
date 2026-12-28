@@ -19,39 +19,42 @@ export function interactionsEnabled() {
   return !!String(useRuntimeConfig().discord.publicKey || '').trim()
 }
 
+/** Link zur Seite mit der Nummer des Events, zu dem die Nachricht gehört (`/?event=3`) */
+const pageUrl = (eventId: number) => withEventParam(appUrl(), eventId)
+
 /** Link zur Seite (Platzwahl) */
-export function seatLinkButtons() {
-  return [row(link('Zum Sitzplan', appUrl()))]
+export function seatLinkButtons(eventId: number) {
+  return [row(link('Zum Sitzplan', pageUrl(eventId)))]
 }
 
 /** Erinnerung an Offene: zusagen, absagen, keine Erinnerungen mehr */
-export function statusButtons(registrationId: number) {
-  if (!interactionsEnabled()) return seatLinkButtons()
+export function statusButtons(registrationId: number, eventId: number) {
+  if (!interactionsEnabled()) return seatLinkButtons(eventId)
   return [
     row(action('Bin dabei', `st:zu:${registrationId}`, STYLE.success), action('Bin nicht dabei', `st:ab:${registrationId}`, STYLE.danger)),
-    row(link('Zum Sitzplan', appUrl()), action('Keine Erinnerungen mehr', `rem:aus:${registrationId}`, STYLE.secondary)),
+    row(link('Zum Sitzplan', pageUrl(eventId)), action('Keine Erinnerungen mehr', `rem:aus:${registrationId}`, STYLE.secondary)),
   ]
 }
 
 /** Buchung: zum Buchungstool und „Ich habe gebucht“ */
-export function bookingButtons(registrationId: number, bookingUrl: string) {
+export function bookingButtons(registrationId: number, bookingUrl: string, eventId: number) {
   const buttons: Button[] = []
   if (/^https?:\/\//.test(bookingUrl)) buttons.push(link('Zum Buchungstool', bookingUrl))
   if (interactionsEnabled()) buttons.push(action('Ich habe gebucht', `bk:${registrationId}`, STYLE.success))
-  else buttons.push(link('Auf der Seite melden', appUrl()))
+  else buttons.push(link('Auf der Seite melden', pageUrl(eventId)))
   return [row(...buttons)]
 }
 
 /** Platzangebot an die Warteliste */
-export function offerButtons(offerId: number) {
-  if (!interactionsEnabled()) return [row(link('Auf der Seite annehmen', appUrl()))]
+export function offerButtons(offerId: number, eventId: number) {
+  if (!interactionsEnabled()) return [row(link('Auf der Seite annehmen', pageUrl(eventId)))]
   return [row(action('Platz annehmen', `of:ja:${offerId}`, STYLE.success), action('Ablehnen', `of:nein:${offerId}`, STYLE.danger))]
 }
 
 /** Erinnerung an die Platzwahl */
-export function seatReminderButtons(registrationId: number) {
-  if (!interactionsEnabled()) return seatLinkButtons()
-  return [row(link('Platz wählen', appUrl()), action('Keine Erinnerungen mehr', `rem:aus:${registrationId}`, STYLE.secondary))]
+export function seatReminderButtons(registrationId: number, eventId: number) {
+  if (!interactionsEnabled()) return seatLinkButtons(eventId)
+  return [row(link('Platz wählen', pageUrl(eventId)), action('Keine Erinnerungen mehr', `rem:aus:${registrationId}`, STYLE.secondary))]
 }
 
 /** Freigabe-Anfrage an die Kontaktperson; ohne Interactions entscheidet die Orga im Planner */
@@ -65,14 +68,14 @@ export function approvalButtons(personId: number) {
  * Erinnerungen. Die Antwort sieht nur, wer drückt; einen Zähler gibt es bewusst nicht. Ohne Interactions nur der Link.
  */
 export function announceButtons(eventId: number) {
-  const url = withEventParam(appUrl(), eventId)
+  const url = pageUrl(eventId)
   if (!interactionsEnabled()) return [row(link('Zum Planner', url))]
   return [row(action('Bin dabei', `an:zu:${eventId}`, STYLE.success), action('Bin nicht dabei', `an:nein:${eventId}`, STYLE.danger), link('Zum Planner', url))]
 }
 
 /** Unter der Bestätigung (nur für die Person sichtbar): „Doch nicht“ und zur Platzwahl */
 export function announceUndoButtons(eventId: number) {
-  return [row(link('Platz wählen', withEventParam(appUrl(), eventId)), action('Doch nicht dabei', `an:ab:${eventId}`, STYLE.secondary))]
+  return [row(link('Platz wählen', pageUrl(eventId)), action('Doch nicht dabei', `an:ab:${eventId}`, STYLE.secondary))]
 }
 
 /** Test-Nachricht aus /orga: prüft, ob Discord den Planner erreicht (Knopf) und ob Formulare gehen (wie „Ich habe gebucht“) */
